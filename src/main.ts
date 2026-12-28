@@ -2,7 +2,7 @@ import './styles/tokens.css';
 import './styles/app.css';
 import { createAudio } from './game/feedback/audio.ts';
 import { openSave } from './game/storage/save.ts';
-import { createPlatform } from './platform/index.ts';
+import { ENGLISH_ONLY, createPlatform } from './platform/index.ts';
 import { startApp } from './ui/app.ts';
 
 /** Development and preview only: a visible stand-in for a portal ad. */
@@ -21,7 +21,7 @@ function showFakeAd(kind: 'rewarded' | 'midgame'): Promise<void> {
 }
 
 async function boot() {
-  const platform = createPlatform(showFakeAd);
+  const platform = createPlatform(ENGLISH_ONLY ? () => Promise.resolve() : showFakeAd);
   platform.loadingStarted();
   await platform.init();
   const root = document.getElementById('app')!;

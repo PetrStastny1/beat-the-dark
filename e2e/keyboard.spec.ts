@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { levels } from './helpers.ts';
+import { levels, saveWith, seedSave } from './helpers.ts';
 
 test('desktop: the board is fully playable with the keyboard', async ({ page, isMobile }) => {
   test.skip(isMobile, 'keyboard controls are a desktop feature');
@@ -15,11 +15,13 @@ test('desktop: the board is fully playable with the keyboard', async ({ page, is
     await page.keyboard.press('Space');
     at = target;
   }
-  await expect(page.locator('.sheet.solved')).toBeVisible();
+  await expect(page.locator('.bar .mid span')).toHaveText('2 of 5');
 });
 
 test('desktop: keyboard help is shown', async ({ page, isMobile }) => {
   test.skip(isMobile, 'desktop only');
+  await seedSave(page, saveWith([0]));
   await page.goto('./');
+  await page.locator('[data-act=continue]').click();
   await expect(page.locator('.kbd')).toBeVisible();
 });

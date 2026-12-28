@@ -12,3 +12,4 @@ submission/*.jpg
 submission/**/*.mp4
 submission/*.zip
 review/
+submission/build-*/

@@ -8,6 +8,7 @@
     "build": "tsc -p tsconfig.json && vite build",
     "build:crazygames": "VITE_PLATFORM=crazygames VITE_CRAZYGAMES_LAUNCH=basic vite build --outDir dist/crazygames",
     "build:crazygames:full": "VITE_PLATFORM=crazygames VITE_CRAZYGAMES_LAUNCH=full vite build --outDir dist/crazygames-full",
+    "build:coolmath": "VITE_PLATFORM=coolmath vite build --outDir submission/build-coolmath --emptyOutDir",
     "build:preview": "vite build --outDir preview-dist",
     "preview": "vite preview",
     "levels": "node tools/levels/generate.ts",

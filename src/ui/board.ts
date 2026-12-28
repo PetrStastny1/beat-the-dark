@@ -10,12 +10,18 @@ export const RIM = 0.56;
 const TORCH_GAP = RIM / 2 + 0.5;
 const ZONE_TONES = 8;
 /** Where a beam stops in front of a seal, from the seal's centre, in cells. */
-const SEAL_FACE = 0.34;
+const SEAL_FACE = 0.42;
 
 export interface BoardView {
   seals: ReadonlySet<number>;
   marks: ReadonlySet<number>;
   evaluation: Evaluation;
+  /** Tiles crossed out by the game: a stone there would touch another one. */
+  closed?: ReadonlySet<number>;
+  /** Tiles the coach line speaks about. */
+  spot?: ReadonlySet<number>;
+  /** Torch the coach line speaks about. */
+  torch?: number;
 }
 
 /** A straight stretch of light between the torch, turns, splits and the board edge. */
@@ -49,9 +55,12 @@ export interface Board {
   focusedCell(): number;
   ignite(): void;
   celebrate(): void;
-  /** 'slip' marks a wrong seal that just cost a flame. */
-  flash(cell: number, kind: 'hint' | 'remove' | 'slip'): void;
+  /** 'slip' marks a wrong seal that just cost a flame, 'no' a tile that takes no stone. */
+  flash(cell: number, kind: 'hint' | 'remove' | 'slip' | 'no' | 'blocker'): void;
+  /** Points the hand at a tile, or takes it away. */
   teach(cell: number | null): void;
+  /** Makes the hand jump when the player taps next to it. */
+  nudge(): void;
 }
 
 export function boardFitsCells(n: number, maxWidth: number, maxHeight: number): number {
@@ -83,7 +92,7 @@ export function createBoard(puzzle: Puzzle, onTile: (cell: number, alt: boolean)
   hand.setAttribute('aria-hidden', 'true');
   // A finger above the tap ring, so the first tap reads as "touch here".
   hand.innerHTML = `<span class="teach-ring"></span><span class="teach-finger">${icon('pointer')}</span>`;
-  // The first two lessons have no torches: zones show in full colour.
+  // Boards without torches show their zones in full colour.
   if (puzzle.rules) root.classList.add('no-light');
   root.append(plate, tilesEl, beamsEl, torchesEl, hand);
 
@@ -265,7 +274,9 @@ export function createBoard(puzzle: Puzzle, onTile: (cell: number, alt: boolean)
     const parts = [t('a11yTile', { row: Math.floor(c / n) + 1, col: (c % n) + 1 })];
     const kind = fixtureAt.get(c);
     if (kind) parts.push(t(FIXTURE_LABEL[kind]));
-    else if (view.seals.has(c)) parts.push(t('a11ySeal'));
+    else parts.push(t('a11yColor', { n: zones[c] + 1 }));
+    if (view.seals.has(c)) parts.push(t('a11ySeal'));
+    else if (view.closed?.has(c)) parts.push(t('a11yClosed'));
     else if (view.marks.has(c)) parts.push(t('a11yMark'));
     if (altarSet.has(c)) parts.push(t('a11yAltar'));
     if (view.evaluation.dark[c]) parts.push(t('a11yDark'));
@@ -306,6 +317,8 @@ export function createBoard(puzzle: Puzzle, onTile: (cell: number, alt: boolean)
         tile.classList.toggle('doomed', ev.doomed.has(c));
         tile.classList.toggle('seal', seal);
         tile.classList.toggle('mark', view.marks.has(c));
+        tile.classList.toggle('closed', !seal && !!view.closed?.has(c));
+        tile.classList.toggle('spot', !!view.spot?.has(c));
         tile.classList.toggle('clash', ev.clashing.has(c));
         tile.classList.toggle('zone-done', ev.sealedZones.has(zones[c]));
         if (altarSet.has(c)) tile.dataset.beams = String(Math.min(2, ev.light[c]));
@@ -323,10 +336,11 @@ export function createBoard(puzzle: Puzzle, onTile: (cell: number, alt: boolean)
         beams[i].el.classList.toggle('exact', s === 'exact');
         beams[i].el.classList.toggle('under', s === 'under');
       });
+      beams.forEach((beam, i) => beam.el.classList.toggle('spot', view.torch === i));
       drawBeams(view.seals);
     },
     layout(maxWidth, maxHeight) {
-      const cell = Math.max(24, Math.min(96, boardFitsCells(n, maxWidth, maxHeight)));
+      const cell = Math.max(24, Math.min(n <= 4 ? 116 : 96, boardFitsCells(n, maxWidth, maxHeight)));
       root.style.setProperty('--cell', `${cell}px`);
       return cell;
     },
@@ -342,7 +356,7 @@ export function createBoard(puzzle: Puzzle, onTile: (cell: number, alt: boolean)
     },
     flash(cell, kind) {
       const tile = tiles[cell];
-      tile.classList.remove('flash-hint', 'flash-remove', 'flash-slip');
+      tile.classList.remove('flash-hint', 'flash-remove', 'flash-slip', 'flash-no', 'flash-blocker');
       void tile.offsetWidth;
       tile.classList.add(`flash-${kind}`);
     },
@@ -352,6 +366,11 @@ export function createBoard(puzzle: Puzzle, onTile: (cell: number, alt: boolean)
       const [x, y] = center(cell);
       hand.style.setProperty('--x', String(x));
       hand.style.setProperty('--y', String(y));
+    },
+    nudge() {
+      hand.classList.remove('nudge');
+      void hand.offsetWidth;
+      hand.classList.add('nudge');
     },
   };
 }

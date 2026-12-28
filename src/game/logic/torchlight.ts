@@ -5,7 +5,7 @@
 // pillar stops it, a prism splits it into the two side directions. An altar is a
 // floor tile that holds no seal and needs light from two beams. Some torches
 // show their reach: how many tiles they light.
-import type { Element } from './campaign.ts';
+import type { DrawnBoard, Element } from './campaign.ts';
 import { type Cell, type Constraint, type Rng, atMostOne, countSolutions, exactCount, lit, logicSolve } from './engine.ts';
 
 export type Side = 'L' | 'R' | 'T' | 'B';
@@ -485,18 +485,16 @@ export function generatePuzzle(o: GenerateOptions, rng: Rng): Puzzle | null {
   return { ...base, torches, seals, tier2: solve(torches).tier2Steps };
 }
 
-/**
- * A lesson board without torches. 'zones' teaches only "one seal per zone", so any
- * layout with one seal in every zone wins and the stored seals are just one example.
- * 'touch' adds "never touching" and must have exactly one solution, found without guessing.
- */
-export function generateLesson(n: number, rules: LessonRules, rng: Rng): Puzzle | null {
-  const seals = placeSeals(n, new Set(), rng);
-  if (!seals) return null;
-  const zones = growZones(n, seals, new Set(), rng);
-  if (!zones) return null;
-  const p: Puzzle = { n, zones, torches: [], fixtures: [], altars: [], seals, tier2: 0, rules };
-  if (rules === 'zones') return p;
+/** A drawn lesson board as a puzzle, or null when its stored seals are not the one deducible solution. */
+export function drawnPuzzle(board: DrawnBoard): Puzzle | null {
+  const n = board.rows.length;
+  const letters = board.rows.join('');
+  const torches = board.torches.map((id): Torch => ({ side: id[0] as Side, index: Number(id.slice(1)) }));
+  const p: Puzzle = { n, zones: [...letters].map((ch) => ch.charCodeAt(0) - 65), torches, fixtures: [], altars: [], seals: board.seals, tier2: 0 };
+  if (board.rules) p.rules = board.rules;
+  if (!evaluate(p, new Set(p.seals)).solved) return null;
+  // With one rule only ("one per zone") any seal in every zone wins, so there is nothing to prove.
+  if (board.rules === 'zones') return p;
   if (countPuzzleSolutions(p) !== 1) return null;
   const r = solveLogically(p);
   return r.solved ? { ...p, tier2: r.tier2Steps } : null;

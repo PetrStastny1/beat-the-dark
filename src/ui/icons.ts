@@ -19,7 +19,6 @@ import trophy from 'lucide-static/icons/trophy.svg?raw';
 import lightbulb from 'lucide-static/icons/lightbulb.svg?raw';
 import undo2 from 'lucide-static/icons/undo-2.svg?raw';
 import x from 'lucide-static/icons/x.svg?raw';
-import circleDot from 'lucide-static/icons/circle-dot.svg?raw';
 import settings from 'lucide-static/icons/settings.svg?raw';
 import chevronLeft from 'lucide-static/icons/chevron-left.svg?raw';
 import chevronRight from 'lucide-static/icons/chevron-right.svg?raw';
@@ -36,9 +35,11 @@ import copy from 'lucide-static/icons/copy.svg?raw';
 import sparkle from 'lucide-static/icons/sparkle.svg?raw';
 import film from 'lucide-static/icons/film.svg?raw';
 import circle from 'lucide-static/icons/circle.svg?raw';
+import circleQuestionMark from 'lucide-static/icons/circle-question-mark.svg?raw';
 import hand from 'lucide-static/icons/pointer.svg?raw';
 
 const icons: Record<string, string> = {
+  'circle-question-mark': circleQuestionMark,
   'amphora': amphora,
   'key-round': keyRound,
   'compass': compass,
@@ -59,7 +60,6 @@ const icons: Record<string, string> = {
   'lightbulb': lightbulb,
   'undo-2': undo2,
   'x': x,
-  'circle-dot': circleDot,
   'settings': settings,
   'chevron-left': chevronLeft,
   'chevron-right': chevronRight,

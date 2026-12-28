@@ -15,6 +15,19 @@ export async function solve(page: Page, chamber: number, level: number) {
   for (const c of levels[chamber].levels[level].seals) await page.locator(`.tile[data-cell="${c}"]`).click();
 }
 
+/** Plays the five lessons as they ask, the mistake on purpose in the third one included. */
+export async function playLessons(page: Page) {
+  for (let l = 0; l < 5; l++) {
+    await expect(page.locator('.bar .mid span')).toHaveText(`${l + 1} of 5`);
+    if (l === 2) {
+      await page.locator('.tile[data-cell="0"]').click();
+      await expect(page.locator('.coach')).toContainText('Move it to the end');
+    }
+    await solve(page, 0, l);
+  }
+  await expect(page.locator('.sheet.learned')).toBeVisible();
+}
+
 export async function seedSave(page: Page, save: object) {
   await page.addInitScript((s) => localStorage.setItem('knot-grid:save', s), JSON.stringify(save));
 }

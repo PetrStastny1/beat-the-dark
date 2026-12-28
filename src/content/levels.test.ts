@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CHAMBERS, givenBudget } from '../game/logic/campaign.ts';
+import { CHAMBERS, LESSONS, givenBudget } from '../game/logic/campaign.ts';
 import { createRng } from '../game/logic/engine.ts';
 import { type Puzzle, chainTiles, countPuzzleSolutions, evaluate, givenSeals, lightTree, solveLogically } from '../game/logic/torchlight.ts';
 import { campaign } from './levels.ts';
@@ -34,7 +34,7 @@ test('phone-sized chambers stay at 7x7 or less; new elements arrive on schedule'
   });
   const flat = campaign.filter((_, i) => !CHAMBERS[i].largeBoard).flatMap((c) => c.levels);
   const first = (has: (p: (typeof flat)[number]) => boolean) => flat.findIndex(has) + 1;
-  assert.ok(flat.slice(0, 10).filter((p) => p.n <= 4).length <= 3, 'at most three lesson-sized levels');
+  assert.ok(flat.filter((p) => p.n <= 4).length <= LESSONS + 1, 'only the lessons and the first board after them are small');
   assert.ok(first((p) => p.tier2 >= 1) <= 10, 'a real deduction by level 10');
   const mirror = first((p) => p.fixtures.some((f) => f.kind === '/' || f.kind === '\\'));
   assert.ok(mirror >= 12 && mirror <= 15, `first mirror at level ${mirror}`);
@@ -50,10 +50,11 @@ test('the first level is a small board with no numbers', () => {
   assert.ok(first.torches.every((t) => t.reach === undefined));
 });
 
-test('after the three lessons, most seals need a deduction: darkness and numbers give away at most 30%', () => {
+test('after the lessons, most seals need a deduction: darkness and numbers give away at most 30%', () => {
   campaign.forEach((chamber, ci) =>
     chamber.levels.forEach((p, i) => {
-      if (ci === 0 && i < 3) return;
+      // The first board after the lessons starts from one dark tile on purpose.
+      if (ci === 0 && i <= LESSONS) return;
       const given = givenSeals(p).length;
       assert.ok(given <= givenBudget(p.n), `${chamber.id} level ${i + 1} gives away ${given} of ${p.seals.length}`);
     }),
@@ -116,17 +117,21 @@ test('a win needs every rule really met: the game agrees with an independent ref
     });
 });
 
-test('the lessons add one rule each and never give the answer away as dark markers', () => {
-  const [l1, l2, l3] = campaign[0].levels;
+test('the lessons add one thing each, and no level repeats another', () => {
+  const [l1, l2, l3, l4, l5, first] = campaign[0].levels;
   assert.equal(l1.rules, 'zones');
-  assert.equal(l1.torches.length, 0);
   assert.equal(l2.rules, 'touch');
-  assert.equal(l2.torches.length, 0);
-  assert.equal(l3.rules, undefined);
-  // On the empty light lesson at most half of the seals sit on dark tiles (the old lesson marked all four).
-  const dark = evaluate(l3, new Set()).dark.filter(Boolean).length;
-  assert.ok(dark >= 1 && dark <= l3.seals.length / 2, `${dark} dark tiles`);
+  for (const p of [l1, l2]) assert.equal(p.torches.length, 0);
+  for (const p of [l3, l4, l5, first]) assert.equal(p.rules, undefined);
+  assert.ok([l1, l3, l4, l5].every((p) => p.n === 3));
   // The zones lesson takes any seal in every zone, even touching ones.
   const anyLayout = new Set(Array.from({ length: Math.max(...l1.zones) + 1 }, (_, z) => l1.zones.lastIndexOf(z)));
   assert.ok(evaluate(l1, anyLayout).solved);
+  const seen = new Map<string, string>();
+  for (const c of campaign)
+    c.levels.forEach((p, i) => {
+      const key = JSON.stringify([p.zones, p.torches, p.fixtures, p.altars]);
+      assert.equal(seen.get(key), undefined, `${c.id} ${i + 1}`);
+      seen.set(key, `${c.id} ${i + 1}`);
+    });
 });

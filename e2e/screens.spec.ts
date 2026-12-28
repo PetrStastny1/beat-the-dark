@@ -1,5 +1,20 @@
-import { expect, test } from '@playwright/test';
-import { expectNoErrors, levels, saveWith, seedSave, solve, watchConsole } from './helpers.ts';
+import { type Page, expect, test } from '@playwright/test';
+import { expectNoErrors, levels, playLessons, saveWith, seedSave, solve, watchConsole } from './helpers.ts';
+
+/** Asks for a hint and puts the stone where the hand points. */
+async function followHint(page: Page) {
+  await page.locator('.tool[data-act=hint]:visible').click();
+  await takeHint(page);
+}
+
+async function takeHint(page: Page) {
+  await expect(page.locator('.board.teaching')).toBeVisible();
+  await expect(page.locator('.coach')).not.toHaveText('');
+  // The hand sits on the centre of its tile (one frame later: positions change with a 1 ms transition).
+  await page.waitForTimeout(80);
+  const at = (await page.locator('.teach-hand').boundingBox())!;
+  await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+}
 
 test('home shows the daily treasure; it plays, pays and starts a streak', async ({ page }) => {
   const errors = watchConsole(page);
@@ -9,10 +24,9 @@ test('home shows the daily treasure; it plays, pays and starts a streak', async 
   await expect(page.locator('.daily-card')).toContainText(/Treasure of the day/);
   await page.locator('[data-act=daily]').click();
   await expect(page.locator('.screen.play.is-daily')).toBeVisible();
-  const hint = page.locator('.tool[data-act=hint]:visible');
   // As many hints as the board has seals (the treasure's size depends on the date).
   const seals = Math.sqrt(await page.locator('.tile').count());
-  for (let k = 0; k < seals; k++) await hint.click();
+  for (let k = 0; k < seals; k++) await followHint(page);
   await expect(page.locator('.sheet.solved')).toBeVisible();
   await expect(page.locator('.streak-line')).toContainText('1');
   await expect(page.locator('[data-act=copy]')).toBeVisible();
@@ -92,22 +106,46 @@ test('completing a chamber reveals its relic and continues to the next chamber',
   await expect(page.locator('.bar .mid strong')).toContainText('Hall of Mirrors');
 });
 
-test('hints: a hint places a correct seal; without hints the shop sheet offers coins and a way out', async ({ page }) => {
-  await seedSave(page, saveWith([], { progress: { coins: 100, hints: 1, solved: {}, relics: [], daily: { last: null, streak: 0, best: 0, total: 0 } } }));
+test('a hint says why and points; asking again is free; without hints the shop offers coins and a way out', async ({ page }) => {
+  const save = saveWith([0]);
+  await seedSave(page, { ...save, progress: { ...save.progress, coins: 100, hints: 1 } });
   await page.goto('./');
   await page.locator('[data-act=continue]').click();
-  await page.locator('.tool[data-act=hint]:visible').click();
+  const hint = page.locator('.tool[data-act=hint]:visible');
+  await hint.click();
+  await expect(page.locator('.tile.seal')).toHaveCount(0);
+  await expect(page.locator('[data-hints]:visible')).toHaveText('0');
+  await hint.click();
+  await expect(page.locator('.sheet')).toHaveCount(0);
+  await takeHint(page);
   await expect(page.locator('.tile.seal')).toHaveCount(1);
-  await page.locator('.tool[data-act=hint]:visible').click();
+  await hint.click();
   await expect(page.locator('.sheet')).toContainText('Out of hints');
   await page.locator('[data-act=buy]').click();
+  await takeHint(page);
   await expect(page.locator('.tile.seal')).toHaveCount(2);
+});
+
+test('hints are free in the first chamber, and point out a wrong stone first', async ({ page }) => {
+  const save = saveWith([]);
+  for (let l = 0; l < 5; l++) (save.progress.solved as Record<string, number>)[`antechamber/${l}`] = 3;
+  await seedSave(page, save);
+  await page.goto('./');
+  await page.locator('[data-act=continue]').click();
+  const { zones, seals } = levels[0].levels[5];
+  const wrong = zones.findIndex((_, c) => !seals.includes(c));
+  await page.locator(`.tile[data-cell="${wrong}"]`).click();
+  await followHint(page);
+  await expect(page.locator(`.tile[data-cell="${wrong}"]`)).not.toHaveClass(/seal/);
+  for (let k = 0; k < seals.length; k++) await followHint(page);
+  await expect(page.locator('.sheet.solved')).toBeVisible();
+  await expect(page.locator('[data-hints]').first()).toHaveText('3');
 });
 
 test('a rewarded hint lands on the board it was asked on, or stays banked after leaving it', async ({ page }) => {
   const errors = watchConsole(page);
-  const solved = { 'antechamber/0': 3, 'antechamber/1': 3, 'antechamber/2': 3 };
-  await seedSave(page, saveWith([], { progress: { coins: 0, hints: 0, solved, relics: [], daily: { last: null, streak: 0, best: 0, total: 0 } } }));
+  const save = saveWith([0]);
+  await seedSave(page, { ...save, progress: { ...save.progress, coins: 0, hints: 0 } });
   await page.goto('./?ads=1');
   await page.locator('[data-act=continue]').click();
   const hint = page.locator('.tool[data-act=hint]:visible');
@@ -115,6 +153,7 @@ test('a rewarded hint lands on the board it was asked on, or stays banked after 
   await hint.click();
   await page.locator('[data-act=ad]').click();
   await expect(page.locator('.fake-ad')).toHaveCount(0);
+  await takeHint(page);
   await expect(page.locator('.tile.seal')).toHaveCount(1);
   // Leaving while the ad runs: the new board stays untouched and the hint is banked.
   await hint.click();
@@ -125,7 +164,7 @@ test('a rewarded hint lands on the board it was asked on, or stays banked after 
     click('.screen.play [data-act=home]');
     click('[data-act=chambers]');
     click('.chamber[data-chamber="0"]');
-    click('.level[data-level="0"]');
+    click('.level[data-level="5"]');
   });
   await expect(page.locator('.fake-ad')).toHaveCount(0);
   await expect(page.locator('.screen.play')).toBeVisible();
@@ -136,9 +175,11 @@ test('a rewarded hint lands on the board it was asked on, or stays banked after 
 
 test('desktop: the chamber progress panel counts the level just solved', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop', 'the side panel is desktop only');
+  await seedSave(page, saveWith([0]));
   await page.goto('./');
+  await page.locator('[data-act=continue]').click();
   await expect(page.locator('[data-chamber-progress] .eyebrow')).toContainText('0/10');
-  await solve(page, 0, 0);
+  await solve(page, 1, 0);
   await expect(page.locator('[data-chamber-progress] .eyebrow')).toContainText('1/10');
   await expect(page.locator('[data-chamber-progress] .descent i').first()).toHaveClass(/gold/);
 });
@@ -154,3 +195,29 @@ test('an altar shows how many of its two beams reach it', async ({ page }) => {
   await solve(page, 8, 0);
   await expect(altar).toHaveAttribute('data-beams', '2');
 });
+
+for (const [w, h] of [[800, 450], [1280, 720], [390, 844], [360, 640]])
+  test(`nothing runs off the screen at ${w}x${h}`, async ({ page }) => {
+    await page.setViewportSize({ width: w, height: h });
+    const inside = async (selector: string) => {
+      const box = (await page.locator(selector).filter({ visible: true }).first().boundingBox())!;
+      expect(box.x, selector).toBeGreaterThanOrEqual(-1);
+      expect(box.y, selector).toBeGreaterThanOrEqual(-1);
+      expect(box.x + box.width, selector).toBeLessThanOrEqual(w + 1);
+      expect(box.y + box.height, selector).toBeLessThanOrEqual(h + 1);
+    };
+    await page.goto('./');
+    for (const s of ['.coach', '.board']) await inside(s);
+    await playLessons(page);
+    await page.waitForTimeout(1500);
+    for (const s of ['.learned h2', '.learned .btn-primary']) await inside(s);
+    await page.locator('.learned [data-act=next]').click();
+    for (const s of ['.coach', '.board', '.tool[data-act=undo]', '.tool[data-act=hint]']) await inside(s);
+    await page.locator('.tool[data-act=rules]:visible').click();
+    await page.waitForTimeout(400);
+    await inside('.sheet .btn-primary');
+    await page.locator('.sheet .btn-primary').click();
+    await solve(page, 0, 5);
+    await page.waitForTimeout(3200);
+    for (const s of ['.sheet.solved h2', '.sheet.solved [data-act=next]']) await inside(s);
+  });

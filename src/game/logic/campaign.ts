@@ -1,16 +1,27 @@
 // The campaign: temple chambers of ten levels each, plus the desktop-only Grand
 // Vault of 8x8 levels. The recipe drives tools/levels/generate.ts.
-// Curve: three lessons that add one rule each (zones on 3x3, no touching on 4x4, light
-// on 4x4, the way Queens players already think), reach numbers at level 6, the first real deduction
-// by level 8, then a new element about every 20 levels (mirror 12, pillar 31,
-// prism 51, altar 71), each first alone on a small board.
-import type { GenerateOptions, LessonRules } from './torchlight.ts';
+// Curve: five tiny drawn lessons that show one thing each (one stone per colour, stones do
+// not touch, a stone blocks the light, a dark tile takes a stone, light from two sides), one
+// 4x4 with everything together, reach numbers at level 8, the first real deduction by level
+// 10, then a new element about every 20 levels (mirror 12, pillar 31, prism 51, altar 71),
+// each first alone on a small board.
+// In player-facing text a seal is a "stone" and a zone is a "color".
+import type { GenerateOptions, LessonRules, Side } from './torchlight.ts';
 
 export interface Slot extends GenerateOptions {
   /** Accepted range of one-step trial deductions. */
   tier2: [number, number];
-  /** A lesson board without torches that teaches only part of the rule. */
-  lesson?: LessonRules;
+  /** A drawn lesson board: the generator only proves it. */
+  board?: DrawnBoard;
+}
+
+/** Colours as letters row by row, torches as side + index ("L0"), and the seals of the only solution. */
+export interface DrawnBoard {
+  rows: string[];
+  torches: `${Side}${number}`[];
+  seals: number[];
+  /** The part of the rule the lesson uses; absent = the full rule. */
+  rules?: LessonRules;
 }
 
 export type Element = 'reach' | 'mirror' | 'pillar' | 'prism' | 'altar';
@@ -31,14 +42,30 @@ const easy = (n: number, extra: Extra = {}): Slot => ({ n, target: 'easy', tier2
 const hard = (n: number, lo: number, hi: number, extra: Extra = {}): Slot => ({ n, target: 'hard', tier2: [lo, hi], ...extra });
 const times = (k: number, slot: Slot): Slot[] => Array.from({ length: k }, () => slot);
 const plain = { reach: false };
-const lesson = (n: number, rules: LessonRules): Slot => ({ n, target: 'easy', tier2: [0, 0], reach: false, lesson: rules });
+const drawn = (board: DrawnBoard): Slot => ({ n: board.rows.length, target: 'easy', tier2: [0, 0], reach: false, board });
+
+/** How many levels of the first chamber are lessons. */
+export const LESSONS = 5;
+
+const LESSON_BOARDS: DrawnBoard[] = [
+  // One stone on each colour; any tile will do.
+  { rows: ['ABB', 'ABB', 'CCC'], torches: [], seals: [0, 2, 7], rules: 'zones' },
+  // Stones never touch: from the first stone on, every next colour has one free tile left.
+  { rows: ['CABB', 'CCBB', 'CDDB', 'DDBB'], torches: [], seals: [1, 3, 8, 10], rules: 'touch' },
+  // A stone blocks the light: only the far end of a row leaves nothing dark.
+  { rows: ['AAA', 'AAB', 'BBB'], torches: ['L0', 'L1', 'L2'], seals: [2, 8] },
+  // One tile no torch reaches: it takes a stone, the rest follows.
+  { rows: ['CCC', 'BBB', 'AAA'], torches: ['T2', 'L1', 'R2', 'B1'], seals: [0, 5, 6] },
+  // Torches on both sides: a stone may stand in the middle of a row.
+  { rows: ['BCA', 'BCA', 'BCA'], torches: ['L0', 'R0', 'R1', 'R2', 'B1'], seals: [1, 6, 8] },
+];
 
 export const CHAMBERS: Chamber[] = [
   {
     id: 'antechamber',
     relic: 'amphora',
     introduces: 'reach',
-    slots: [lesson(3, 'zones'), lesson(4, 'touch'), easy(4, plain), ...times(2, easy(5, plain)), ...times(2, easy(5)), ...times(3, hard(5, 1, 2))],
+    slots: [...LESSON_BOARDS.map(drawn), easy(4, plain), easy(5, plain), easy(5), ...times(2, hard(5, 1, 2))],
   },
   {
     id: 'echoes',
@@ -81,7 +108,7 @@ export const CHAMBERS: Chamber[] = [
 
 /**
  * Most seals a level may give away for free (darkness on the empty board or a reach
- * number), so most seals need a deduction. The first three lessons are exempt.
+ * number), so most seals need a deduction. The lessons are exempt.
  */
 export const givenBudget = (n: number) => Math.floor(n * 0.3);
 

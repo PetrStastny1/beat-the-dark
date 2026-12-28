@@ -1,57 +1,84 @@
 import { expect, test } from '@playwright/test';
 import { type Puzzle, evaluate } from '../src/game/logic/torchlight.ts';
 import historicalV1 from '../src/game/storage/fixtures/save-v1-4981457.json' with { type: 'json' };
-import { expectNoErrors, levels, saveWith, seedSave, solve, watchConsole } from './helpers.ts';
+import { expectNoErrors, levels, playLessons, saveWith, seedSave, solve, watchConsole } from './helpers.ts';
 
-test('a new player lands in lesson 1 with a one-line goal, a checklist and a hand on the first tap', async ({ page }) => {
+const coach = '.coach';
+const tile = (c: number) => `.tile[data-cell="${c}"]`;
+
+test('a new player lands in the first lesson: one sentence, a board and a hand, nothing else', async ({ page }) => {
   const errors = watchConsole(page);
   await page.goto('./');
-  await expect(page.locator('.board')).toBeVisible();
   await expect(page.locator('.screen.play.lesson')).toBeVisible();
-  const first = levels[0].levels[0];
-  await expect(page.locator('.goal-text')).toHaveText('Place one seal in every coloured zone.');
-  await expect(page.locator('[data-check=zones]')).toContainText('Zones 0/3');
-  await expect(page.locator('[data-check]')).toHaveCount(1);
-  // No torches and no darkness in the zones lesson: nothing marks the answer.
-  await expect(page.locator('.torch')).toHaveCount(0);
-  await expect(page.locator('.tile.dark')).toHaveCount(0);
+  await expect(page.locator(coach)).toHaveText('Put one stone on each color.');
   await expect(page.locator('.board.teaching')).toBeVisible();
-  await page.locator(`.tile[data-cell="${first.seals[0]}"]`).click();
-  await expect(page.locator('[data-check=zones]')).toContainText('Zones 1/3');
-  await expect(page.locator('.board.teaching')).toHaveCount(0);
-  await page.locator(`.tile[data-cell="${first.seals[0]}"]`).click();
+  for (const noise of ['.tools', '.side', '.flames-chip', '.checklist', '.coins']) await expect(page.locator(`.play ${noise}`).first()).toBeHidden();
+  await expect(page.locator('.torch')).toHaveCount(0);
   const started = Date.now();
-  await solve(page, 0, 0);
-  await expect(page.locator('.sheet.solved')).toBeVisible();
-  expect(Date.now() - started).toBeLessThan(30_000);
-  await expect(page.locator('.flames-big .fl.on')).toHaveCount(3);
-  await page.locator('[data-act=next]').click();
-  await expect(page.locator('.bar .mid span')).toContainText('2');
-  await expect(page.locator('[data-check]')).toHaveCount(2);
-  await solve(page, 0, 1);
-  await page.locator('[data-act=next]').click();
-  await expect(page.locator('[data-check=lit]')).toBeVisible();
-  await expect(page.locator('.torch').first()).toBeVisible();
+  await playLessons(page);
+  expect(Date.now() - started).toBeLessThan(60_000);
+  await expect(page.locator('.learned .rule-item')).toHaveCount(3);
+  await page.locator('.learned [data-act=next]').click();
+  await expect(page.locator('.bar .mid span')).toHaveText('Level 6 of 10');
+  await expect(page.locator('.tool[data-act=hint]:visible')).toBeVisible();
   await expectNoErrors(errors);
 });
 
-test('the zones lesson takes any seal per zone; lesson 2 flags touching seals', async ({ page }) => {
+test('lesson 1 keeps one stone per color: a tap elsewhere on the color moves it', async ({ page }) => {
   await page.goto('./');
-  const [l1, l2] = [levels[0].levels[0], levels[0].levels[1]];
-  // The last tile of every zone, not the stored example.
-  for (let z = 0; z <= Math.max(...l1.zones); z++) await page.locator(`.tile[data-cell="${l1.zones.lastIndexOf(z)}"]`).click();
-  await expect(page.locator('.sheet.solved')).toBeVisible();
-  await expect(page.locator('.flames-big .fl.on')).toHaveCount(3);
-  await page.locator('[data-act=next]').click();
-  const a = l2.seals[0];
-  const touching = l2.zones.findIndex((z, c) => z >= 0 && z !== l2.zones[a] && Math.abs((c % 4) - (a % 4)) <= 1 && Math.abs(Math.floor(c / 4) - Math.floor(a / 4)) <= 1);
-  await page.locator(`.tile[data-cell="${a}"]`).click();
-  await page.locator(`.tile[data-cell="${touching}"]`).click();
-  await expect(page.locator('[data-check=touch]')).toHaveClass(/bad/);
-  await page.locator(`.tile[data-cell="${touching}"]`).click();
-  for (const c of l2.seals.slice(1)) await page.locator(`.tile[data-cell="${c}"]`).click();
-  // Trying in a lesson is free.
-  await expect(page.locator('.flames-big .fl.on')).toHaveCount(3);
+  const { zones } = levels[0].levels[0];
+  const [a, b] = zones.flatMap((z, c) => (z === 1 ? [c] : []));
+  await page.locator(tile(a)).click();
+  await page.locator(tile(b)).click();
+  await expect(page.locator('.tile.seal')).toHaveCount(1);
+  await expect(page.locator(tile(b))).toHaveClass(/seal/);
+});
+
+test('lesson 2 answers only under the hand, then crosses out the neighbours and explains a refusal', async ({ page }) => {
+  await page.goto('./');
+  await solve(page, 0, 0);
+  await expect(page.locator(coach)).toContainText('must never touch');
+  await page.locator(tile(15)).click();
+  await expect(page.locator(coach)).toContainText('where the hand points');
+  await expect(page.locator('.tile.seal')).toHaveCount(0);
+  await page.locator(tile(1)).click();
+  await expect(page.locator('.tile.closed')).toHaveCount(5);
+  await expect(page.locator(coach)).toContainText('only one free tile');
+  await page.locator(tile(4)).click();
+  await expect(page.locator(coach)).toHaveText('The stones would touch here.');
+  await expect(page.locator('.tile.seal')).toHaveCount(1);
+});
+
+test('a wrong stone in a lesson shows the dark it makes and goes back by itself', async ({ page }) => {
+  await page.goto('./');
+  await solve(page, 0, 0);
+  await expect(page.locator(coach)).toContainText('must never touch');
+  await solve(page, 0, 1);
+  await expect(page.locator(coach)).toContainText('Torches give light');
+  // The mistake on purpose: the two tiles behind the stone go dark, then the hand moves on.
+  await page.locator(tile(0)).click();
+  await expect(page.locator('.tile.dark')).toHaveCount(2);
+  await expect(page.locator(coach)).toContainText('blocked the light');
+  await expect(page.locator(coach)).toContainText('Move it to the end');
+  await page.locator(tile(2)).click();
+  await expect(page.locator('.tile.dark')).toHaveCount(0);
+  // The player's own mistake on the other color.
+  await page.locator(tile(6)).click();
+  await expect(page.locator(coach)).toContainText('leaves a tile dark');
+  await expect(page.locator(tile(6))).not.toHaveClass(/seal/, { timeout: 5000 });
+  await page.locator(tile(8)).click();
+  await expect(page.locator('.bar .mid span')).toHaveText('4 of 5');
+});
+
+test('a player who does nothing in a lesson gets the hand and the reason', async ({ page }) => {
+  await page.goto('./');
+  await solve(page, 0, 0);
+  await expect(page.locator(coach)).toContainText('must never touch');
+  await page.locator(tile(1)).click();
+  await expect(page.locator('.board.teaching')).toHaveCount(0);
+  await expect(page.locator('.board.teaching')).toHaveCount(1, { timeout: 9000 });
+  await expect(page.locator(coach)).toHaveText('This color has only one free tile left.');
+  await expect(page.locator(coach)).toHaveCSS('opacity', '1');
 });
 
 for (const width of [390, 360])
@@ -73,9 +100,8 @@ test('a wrong seal the board does not reveal still costs a flame when it is take
       const ev = evaluate(p, new Set([c]));
       return ev.clashing.size === 0 && ev.doomed.size === 0 && ev.torchState.every((s) => s !== 'under');
     });
-  // The zones lesson has no wrong seal at all, so it is skipped.
-  // The three lessons cost nothing for trying, so the search starts after them.
-  const level = levels[0].levels.findIndex((p, i) => i >= 3 && quietTile(p as Puzzle) >= 0);
+  // The lessons cost nothing for trying, so the search starts after them.
+  const level = levels[0].levels.findIndex((p, i) => i >= 5 && quietTile(p as Puzzle) >= 0);
   expect(level).toBeGreaterThanOrEqual(0);
   const quiet = quietTile(levels[0].levels[level] as Puzzle);
   const seeded = saveWith([]);
@@ -100,31 +126,48 @@ test('a wrong seal the board does not reveal still costs a flame when it is take
   await solve(page, 0, level);
   await expect(page.locator('.sheet.solved')).toBeVisible();
   await expect(page.locator('.edition')).not.toHaveClass(/gold/);
-  await expect(page.locator('.edition')).toContainText('4 slips');
+  await expect(page.locator('.edition')).toContainText('4 mistakes');
 });
 
-test('a wrong seal costs a flame and undo restores the board but not the flame', async ({ page }) => {
-  // After the three lessons (where trying is free) the first full level.
+/** A save with the lessons done, so Continue opens the first real level. */
+function afterLessons() {
   const seeded = saveWith([]);
-  for (let l = 0; l < 3; l++) (seeded.progress.solved as Record<string, number>)[`antechamber/${l}`] = 3;
-  await seedSave(page, seeded);
+  for (let l = 0; l < 5; l++) (seeded.progress.solved as Record<string, number>)[`antechamber/${l}`] = 3;
+  return seeded;
+}
+
+test('a stone that leaves the dark costs a flame and says why; undo takes back the stone, not the flame', async ({ page }) => {
+  await seedSave(page, afterLessons());
   await page.goto('./');
   await page.locator('[data-act=continue]').click();
-  const first = levels[0].levels[3];
-  const n = first.n;
-  const wrong = first.zones.findIndex((z, c) => z >= 0 && !first.seals.includes(c) && Math.abs((c % n) - (first.seals[0] % n)) <= 1 && Math.abs(Math.floor(c / n) - Math.floor(first.seals[0] / n)) <= 1);
-  await page.locator(`.tile[data-cell="${first.seals[0]}"]`).click();
-  await page.locator(`.tile[data-cell="${wrong}"]`).click();
+  const first = levels[0].levels[5] as Puzzle;
+  const wrong = first.zones.findIndex((_, c) => !first.seals.includes(c) && evaluate(first, new Set([c])).doomed.size > 0);
+  await page.locator(tile(wrong)).click();
   await expect(page.locator('.flames-chip .fl.on')).toHaveCount(2);
+  await expect(page.locator(coach)).toContainText('leaves a tile dark');
   await page.locator('.tool[data-act=undo]:visible').click();
-  await expect(page.locator(`.tile[data-cell="${wrong}"]`)).not.toHaveClass(/seal/);
+  await expect(page.locator(tile(wrong))).not.toHaveClass(/seal/);
   await expect(page.locator('.flames-chip .fl.on')).toHaveCount(2);
+  await expect(page.locator(coach)).toContainText('One stone on each color');
+});
+
+test('a tile next to a stone takes no stone and costs nothing', async ({ page }) => {
+  await seedSave(page, afterLessons());
+  await page.goto('./');
+  await page.locator('[data-act=continue]').click();
+  await page.locator(tile(levels[0].levels[5].seals[1])).click();
+  const closed = page.locator('.tile.closed').first();
+  await closed.click();
+  await expect(page.locator(coach)).toHaveText('The stones would touch here.');
+  await expect(page.locator('.tile.seal')).toHaveCount(1);
+  await expect(page.locator('.flames-chip .fl.on')).toHaveCount(3);
+  await expect(page.locator('.tool[data-act=undo]:visible')).toBeEnabled();
 });
 
 test('progress survives a reload', async ({ page }) => {
   await page.goto('./');
   await solve(page, 0, 0);
-  await expect(page.locator('.sheet.solved')).toBeVisible();
+  await expect(page.locator('.bar .mid span')).toHaveText('2 of 5');
   await page.reload();
   await expect(page.locator('.screen.home')).toBeVisible();
   await expect(page.locator('[data-act=continue]')).toContainText('2/10');
@@ -147,6 +190,6 @@ test('the game runs when storage is blocked', async ({ page }) => {
   });
   await page.goto('./');
   await solve(page, 0, 0);
-  await expect(page.locator('.sheet.solved')).toBeVisible();
+  await expect(page.locator('.bar .mid span')).toHaveText('2 of 5');
   await expectNoErrors(errors);
 });

@@ -6,8 +6,9 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { CHAMBERS, type Slot } from '../../src/game/logic/campaign.ts';
 import { createRng } from '../../src/game/logic/engine.ts';
-import { type Puzzle, generateLesson, generatePuzzle, givenSeals, lightTree } from '../../src/game/logic/torchlight.ts';
-import { givenBudget } from '../../src/game/logic/campaign.ts';
+import { type Puzzle, drawnPuzzle, generatePuzzle, givenSeals, lightTree } from '../../src/game/logic/torchlight.ts';
+import { LESSONS, givenBudget } from '../../src/game/logic/campaign.ts';
+import { explainNext } from '../../src/game/logic/explain.ts';
 import { DAILY_POOLS, DAILY_POOL_SIZE, type DailyPool } from '../../src/game/logic/daily.ts';
 
 /** Tiles no torch reaches on the empty board: the wordless first hint ("darkness = seal"). */
@@ -16,13 +17,29 @@ function initialDark(p: Puzzle): number {
   return p.zones.filter((z, c) => z >= 0 && !lit.has(c)).length;
 }
 
+/** Every step can be said in one sentence: a dark tile, the last free tile, or a shadow. */
+function plainSteps(p: Puzzle): boolean {
+  const stones = new Set<number>();
+  for (;;) {
+    const step = explainNext(p, stones);
+    if (!step) return true;
+    if (step.reason === 'room') return false;
+    stones.add(step.cell);
+  }
+}
+
 const clues = (p: Puzzle) => p.torches.filter((t) => t.reach !== undefined).length;
 const key = (p: Puzzle) => JSON.stringify([p.zones, p.torches, p.fixtures]);
 
 function find(slot: Slot, seedBase: number, used: Set<string>, maxGiven: number, extra: (p: Puzzle) => boolean): Puzzle {
+  if (slot.board) {
+    const p = drawnPuzzle(slot.board);
+    if (!p) throw new Error(`Lesson board does not hold: ${slot.board.rows.join('/')}`);
+    used.add(key(p));
+    return p;
+  }
   for (let s = 0; s < 40000; s++) {
-    const rng = createRng(seedBase + s);
-    const p = slot.lesson ? generateLesson(slot.n, slot.lesson, rng) : generatePuzzle({ ...slot, maxGiven }, rng);
+    const p = generatePuzzle({ ...slot, maxGiven }, createRng(seedBase + s));
     if (!p || used.has(key(p))) continue;
     if (p.tier2 < slot.tier2[0] || p.tier2 > slot.tier2[1] || !extra(p)) continue;
     // Easy reach levels exist to teach the number, so they must show one.
@@ -52,12 +69,11 @@ function buildChamber(ci: number): { id: string; levels: Puzzle[] } {
   }
   process.stderr.write(`${chamber.id}\n`);
   const levels = chamber.slots.map((slot, si) => {
-    // The three lessons: zones, then no touching (both without torches), then the light.
-    // The light lesson shows one or two dark tiles (a dark tile must take the seal), not
-    // all of them, so the player still has to read the beams.
-    const tutorial = ci === 0 && si < 3;
-    const lightLesson = (p: Puzzle) => !slot.lesson && initialDark(p) >= 1 && initialDark(p) <= 2 && p.torches.length <= 5;
-    return find(slot, (ci + 1) * 1_000_000 + si * 20_000, used, tutorial ? Infinity : givenBudget(slot.n), (p) => (tutorial && !slot.lesson ? lightLesson(p) : true));
+    // The first board after the lessons has everything together: one dark tile to start from,
+    // few torches and only steps the lessons showed.
+    const first = ci === 0 && si === LESSONS;
+    const gentle = (p: Puzzle) => initialDark(p) === 1 && p.torches.length <= 6 && plainSteps(p);
+    return find(slot, (ci + 1) * 1_000_000 + si * 20_000, used, first ? Infinity : givenBudget(slot.n), (p) => (first ? gentle(p) : true));
   });
   // Within a run of identical recipe slots, easier levels come first.
   const order = (p: Puzzle) => [p.tier2, clues(p), -initialDark(p)];
@@ -66,12 +82,11 @@ function buildChamber(ci: number): { id: string; levels: Puzzle[] } {
   for (let i = 1; i <= levels.length; i++) {
     if (i < levels.length && JSON.stringify(chamber.slots[i]) === JSON.stringify(chamber.slots[start])) continue;
     const run = levels.slice(start, i);
-    if (!(ci === 0 && start === 0))
-      run.sort((a, b) => {
-        const [x, y] = [order(a), order(b)];
-        for (let k = 0; k < x.length; k++) if (x[k] !== y[k]) return x[k] - y[k];
-        return 0;
-      });
+    run.sort((a, b) => {
+      const [x, y] = [order(a), order(b)];
+      for (let k = 0; k < x.length; k++) if (x[k] !== y[k]) return x[k] - y[k];
+      return 0;
+    });
     sorted.push(...run);
     start = i;
   }
