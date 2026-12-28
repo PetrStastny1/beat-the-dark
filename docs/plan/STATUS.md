@@ -54,7 +54,7 @@ Větev `release/v1` je pushnutá na origin (PetrStastny1/knot-grid), nesloučeno
 - Kontrola před odesláním: docs/reviews/2026-12-18-pre-submit.md – NEODESÍLAT zatím (jen M3 + chybí nezávislý agent), jinak bez blockeru.
 
 ## Stav 28. 12. 2026
-- Třetí nezávislý posudek (Astra): ODESLAT, ~80 % pro Coolmath. Balíček a texty: `submission/COOLMATH.md`. Chybí Petrova zkouška na iPhonu a jeho „ano“.
+- Odesláno na Coolmath Games 28. 12. 2026 po třetím nezávislém posudku (ODESLAT, ~80 %). Čeká se na odpověď e-mailem. Texty: `submission/COOLMATH.md`.
 
 ## Čeká
 - Vytvořit privátní repozitář PetrStastny1/knot-grid → `git push -u origin main release/v1` → PR release/v1 → main → zelené CI (semgrep a gitleaks lokálně neověřeny).

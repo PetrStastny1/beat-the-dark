@@ -1,6 +1,6 @@
 # Beat the Dark — Coolmath Games submission (public form, no sign-in)
 
-**Not submitted yet.** Third outside review on 28. 12. 2026: ready to send. Needs Petr's yes to this exact submission (build of commit 3bb1af2).
+**Submitted 28 Dec 2026, about 13:02 CET**, after Petr's yes in chat (build of commit 3bb1af2, gh-pages a1b1aa7). They answer by email only when interested. Keep the address below working and unchanged while the submission is open.
 
 Page: https://www.coolmathgames.com/submit-a-game (Google Form). They buy a non-exclusive licence; no fee is published. Build: `npm run build:coolmath`.
 
