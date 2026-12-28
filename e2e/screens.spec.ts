@@ -184,6 +184,10 @@ test('desktop: the rules panel fits the screen in the fullest chamber', async ({
       await page.locator('[data-act=chambers]').click();
       await page.locator(`.chamber[data-chamber="${chamber}"]`).click();
       await page.locator('[data-level="0"]').click();
+      // Players see this in their own system font, so it has to fit in a wide one, too.
+      await page.addStyleTag({ content: '.side-left * { font-family: "DejaVu Sans", Verdana, sans-serif !important; }' });
+      const panel = page.locator('.side-left .panel');
+      expect(await panel.evaluate((el) => el.scrollHeight - el.clientHeight), `${w}x${h} chamber ${chamber} scrolls`).toBeLessThanOrEqual(1);
       const box = (await page.locator('.side-left .panel').boundingBox())!;
       expect(box.y, `${w}x${h} chamber ${chamber}`).toBeGreaterThanOrEqual(0);
       expect(box.y + box.height, `${w}x${h} chamber ${chamber}`).toBeLessThanOrEqual(h);
