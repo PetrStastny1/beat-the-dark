@@ -28,6 +28,21 @@ export async function playLessons(page: Page) {
   await expect(page.locator('.sheet.learned')).toBeVisible();
 }
 
+/** Clicks the tile under the hand once the hand has stopped moving (it glides in real time). */
+export async function takeHint(page: Page) {
+  await expect(page.locator('.board.teaching')).toBeVisible();
+  await expect(page.locator('.coach')).not.toHaveText('');
+  const hand = async () => (await page.locator('.teach-hand').boundingBox())!;
+  let at = await hand();
+  for (let still = 0; still < 3; ) {
+    await page.waitForTimeout(50);
+    const next = await hand();
+    still = Math.hypot(next.x - at.x, next.y - at.y) < 0.5 ? still + 1 : 0;
+    at = next;
+  }
+  await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+}
+
 export async function seedSave(page: Page, save: object) {
   await page.addInitScript((s) => localStorage.setItem('knot-grid:save', s), JSON.stringify(save));
 }

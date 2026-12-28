@@ -23,7 +23,11 @@ export interface BoardState {
   shadows: number;
   /** Wrong seals on the board that were already paid for. */
   charged: number[];
+  /** Stone layouts whose advice was already paid for (see layoutKey); asking there again is free. */
+  paid?: string[];
 }
+
+export const layoutKey = (seals: Iterable<number>) => [...seals].sort((a, b) => a - b).join(',');
 
 export interface Settings {
   sound: boolean;
@@ -51,6 +55,7 @@ export function newSave(): SaveData {
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isCount = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0;
 const isCellList = (v: unknown): v is number[] => Array.isArray(v) && v.length <= 64 && v.every((c) => Number.isInteger(c) && c >= 0 && c < 64);
+const isLayoutList = (v: unknown): v is string[] => Array.isArray(v) && v.length <= 200 && v.every((k) => typeof k === 'string' && /^[\d,]{0,48}$/.test(k));
 const isDate = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
 
 const isFlames = (v: unknown): v is Flames => v === 0 || v === 1 || v === 2 || v === 3;
@@ -127,7 +132,15 @@ function parseBoards(r: Recovery, v: unknown, version: number): Record<string, B
     if (version === 1 && b.shadows === undefined) out[key] = { seals, marks: b.marks, hinted: b.hinted, shadows: 0, charged: [...seals].sort((a, c) => a - c) };
     else if (isCount(b.shadows)) {
       if (b.charged !== undefined && !isCellList(b.charged)) r.lost = true;
-      out[key] = { seals, marks: b.marks, hinted: b.hinted, shadows: b.shadows, charged: isCellList(b.charged) ? b.charged.filter((c) => seals.includes(c)) : [] };
+      if (b.paid !== undefined && !isLayoutList(b.paid)) r.lost = true;
+      out[key] = {
+        seals,
+        marks: b.marks,
+        hinted: b.hinted,
+        shadows: b.shadows,
+        charged: isCellList(b.charged) ? b.charged.filter((c) => seals.includes(c)) : [],
+        ...(isLayoutList(b.paid) ? { paid: b.paid } : {}),
+      };
     } else r.lost = true;
   }
   return out;
@@ -189,8 +202,9 @@ export function readSave(raw: string | null): ReadResult {
 export const parseSave = (raw: string | null): SaveData => readSave(raw).data;
 
 /**
- * Reads once and writes on every change. When the store throws (private mode, blocked
- * site data), the game keeps playing from memory and `persistent` turns false.
+ * Writes on every change. When the store throws (private mode, blocked site data), the game
+ * keeps playing from memory and `persistent` turns false. `get` picks up what another open tab
+ * wrote meanwhile, so a change made on top of it never takes that tab's progress away.
  */
 export function openSave(store: KeyValueStore) {
   let persistent = true;
@@ -210,14 +224,33 @@ export function openSave(store: KeyValueStore) {
       persistent = false;
     }
   }
+  const pickUp = () => {
+    if (!persistent) return;
+    let now: string | null;
+    try {
+      now = store.read(SAVE_KEY);
+    } catch {
+      return;
+    }
+    if (now === null || now === raw) return;
+    const other = readSave(now);
+    // Something this build cannot read whole (a newer version, damage) is not taken over.
+    if (!other.changed) data = other.data;
+    raw = now;
+  };
   return {
-    get: () => data,
+    get() {
+      pickUp();
+      return data;
+    },
     isPersistent: () => persistent,
     set(next: SaveData) {
       data = next;
       if (!persistent) return;
+      const text = JSON.stringify(next);
       try {
-        store.write(SAVE_KEY, JSON.stringify(next));
+        store.write(SAVE_KEY, text);
+        raw = text;
       } catch {
         persistent = false;
       }

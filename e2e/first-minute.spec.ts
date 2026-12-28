@@ -58,7 +58,7 @@ test('a wrong stone in a lesson shows the dark it makes and goes back by itself'
   // The mistake on purpose: the two tiles behind the stone go dark, then the hand moves on.
   await page.locator(tile(0)).click();
   await expect(page.locator('.tile.dark')).toHaveCount(2);
-  await expect(page.locator(coach)).toContainText('blocked the light');
+  await expect(page.locator(coach)).toContainText('blocks the light');
   await expect(page.locator(coach)).toContainText('last tile');
   await page.locator(tile(2)).click();
   await expect(page.locator('.tile.dark')).toHaveCount(0);

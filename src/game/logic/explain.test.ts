@@ -23,22 +23,62 @@ test('hints lead every board from empty to solved, each onto a stone of the solu
   }
 });
 
-test('what a hint says is true on the board', () => {
+/** Counted here on its own, not with the code under test: can every other colour still get a stone without touching? */
+function othersFit(p: Puzzle, stones: number[]): boolean {
+  const z = p.zones.findIndex((id) => id >= 0 && !stones.some((s) => p.zones[s] === id));
+  if (z < 0) return true;
+  return p.zones.some((id, c) => id === p.zones[z] && !p.altars.includes(c) && touchingStone(p, new Set(stones), c) === null && othersFit(p, [...stones, c]));
+}
+
+test('what a hint says is true on the board, on every way through it', () => {
+  let seed = 7;
+  const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
   for (const [where, p] of every) {
     if (p.rules === 'zones') continue;
-    const stones = new Set<number>();
-    for (let step = explainNext(p, stones); step; step = explainNext(p, stones)) {
-      const { cell, reason } = step;
-      const color = p.zones.flatMap((z, c) => (z === p.zones[cell] && c !== cell && !p.altars.includes(c) ? [c] : []));
-      // "No light can reach this tile": nothing lights it even with no further stone.
-      if (reason === 'dark') assert.ok(evaluate(p, stones).dark[cell], where);
-      if (reason === 'only') assert.ok(color.every((c) => touchingStone(p, stones, c) !== null), where);
-      if (reason === 'shadow')
-        for (const c of color) {
+    // The way of the hints first, then the stones of the solution in other orders.
+    for (let run = 0; run < 4; run++) {
+      const stones = new Set<number>();
+      for (let step = explainNext(p, stones); step; step = explainNext(p, stones)) {
+        const { cell, reason } = step;
+        const open = p.zones.flatMap((z, c) => (z === p.zones[cell] && c !== cell && !p.altars.includes(c) && touchingStone(p, stones, c) === null ? [c] : []));
+        const at = `${where} with ${[...stones]}: ${cell} ${reason}`;
+        // "No light can reach this tile": nothing lights it even with no further stone.
+        if (reason === 'dark') assert.ok(evaluate(p, stones).dark[cell], at);
+        if (reason === 'only') assert.equal(open.length, 0, at);
+        for (const c of open) {
           const ev = evaluate(p, new Set([...stones, c]));
-          assert.ok(touchingStone(p, stones, c) !== null || ev.doomed.size > 0 || (step.numbers && ev.torchState.includes('under')), `${where}: ${c}`);
+          const dark = ev.doomed.size > 0;
+          const number = ev.torchState.includes('under');
+          const noRoom = () => !othersFit(p, [...stones, c]);
+          if (reason === 'shadow') assert.ok(dark || (step.numbers && number), `${at}, not ${c}`);
+          if (reason === 'room') assert.ok(noRoom(), `${at}, not ${c}`);
+          if (reason === 'mixed') assert.ok(dark || noRoom(), `${at}, not ${c}`);
         }
-      stones.add(cell);
+        const left = p.seals.filter((c) => !stones.has(c));
+        stones.add(run === 0 ? cell : left[Math.floor(rnd() * left.length)]);
+      }
+      assert.ok(evaluate(p, stones).solved, where);
+    }
+  }
+});
+
+test('the tiles a wrong stone is blamed for really look dark, whatever else is on the board', () => {
+  let seed = 11;
+  const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  for (const [where, p] of every) {
+    if (p.rules) continue;
+    for (let run = 0; run < 6; run++) {
+      const stones = new Set<number>();
+      for (const z of new Set(p.zones.filter((id) => id >= 0))) {
+        const free = p.zones.flatMap((id, c) => (id === z && !p.altars.includes(c) && touchingStone(p, stones, c) === null ? [c] : []));
+        if (free.length && rnd() < 0.7) stones.add(free[Math.floor(rnd() * free.length)]);
+      }
+      const ev = evaluate(p, stones);
+      for (const c of wrongStones(p, stones)) {
+        const w = explainWrong(p, stones, c);
+        if (w.reason === 'dark') for (const d of w.tiles) assert.ok(ev.dark[d], `${where} with ${[...stones]}: ${c} blamed for ${d}`);
+        if (w.reason === 'number') assert.equal(ev.torchState[w.torch!], 'under', where);
+      }
     }
   }
 });

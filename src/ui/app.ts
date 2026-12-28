@@ -30,7 +30,7 @@ import {
 } from '../game/logic/progress.ts';
 import { type Puzzle, elementsOf, evaluate, rightCells, usesLight } from '../game/logic/torchlight.ts';
 import type { Audio } from '../game/feedback/audio.ts';
-import type { SaveData, SaveHandle } from '../game/storage/save.ts';
+import { type SaveData, type SaveHandle, layoutKey } from '../game/storage/save.ts';
 import { campaign, dailyPools } from '../content/levels.ts';
 import { type TextKey, chamberName, detectLanguage, language, relicName, setLanguage, t } from '../i18n/index.ts';
 import { ENGLISH_ONLY } from '../platform/index.ts';
@@ -64,6 +64,8 @@ interface Say {
   hand?: number;
   /** Tiles crossed out only while this is said. */
   cross?: number[];
+  /** Shown on purpose, not the player's fault: no alarm colours, and the tile to tap looks inviting. */
+  calm?: boolean;
 }
 
 interface Play {
@@ -81,8 +83,12 @@ interface Play {
   started: boolean;
   /** Said until the next move; without it the line falls back to the goal or a visible fault. */
   say: Say | null;
-  /** The hint on the board: asking again before the next move costs nothing. */
+  /** The hint is on the board right now. */
   hintShown: boolean;
+  /** Stone layouts whose advice was already paid for; asking there again costs nothing. */
+  paid: string[];
+  /** The stone put down last, the one "this stone" means. */
+  last: number;
   /** Lesson 3: the mistake on purpose has been made. */
   trapped: boolean;
   /** A lesson is showing what a wrong stone does; taps wait. */
@@ -113,6 +119,7 @@ export function startApp({ root, platform, save, audio, now }: AppDeps) {
   let play: Play | null = null;
   let clock = 0;
   let helpTimer = 0;
+  let winTimer = 0;
   let lessonCoins = 0;
   const screen = document.createElement('main');
   screen.className = 'screen';
@@ -177,14 +184,30 @@ export function startApp({ root, platform, save, audio, now }: AppDeps) {
   function leavePlay() {
     stageObserver.disconnect();
     window.clearTimeout(helpTimer);
+    window.clearTimeout(winTimer);
     if (!play) return;
     platform.gameplayStop();
     play = null;
   }
 
+  /** What had the focus before a window opened over it. */
+  let focusBack: HTMLElement | null = null;
+
+  /** Opens a window over the screen. The screen behind it takes no taps, keys or focus until it closes. */
+  function openLayer(kind: string, html: string, focus = '[data-act=close]') {
+    if (!layer.classList.contains('open')) focusBack = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    layer.className = `layer open ${kind}`;
+    layer.innerHTML = html;
+    screen.inert = true;
+    layer.querySelector<HTMLElement>(focus)?.focus({ preventScroll: true });
+  }
+
   function closeLayer() {
     layer.replaceChildren();
     layer.className = 'layer';
+    screen.inert = false;
+    if (focusBack?.isConnected) focusBack.focus({ preventScroll: true });
+    focusBack = null;
   }
 
   // ----------------------------------------------------------------- home
@@ -276,9 +299,17 @@ export function startApp({ root, platform, save, audio, now }: AppDeps) {
     });
   }
 
+  /** The wait for the next treasure on a win sheet, or that it is already there. */
+  function comeBack(date: string): string {
+    const time = now();
+    return utcDateOf(time) === date ? t('comeBack', { time: formatCountdown(msUntilNextUtcDay(time)) }) : t('dailyReady');
+  }
+
   function tickClock() {
     window.clearInterval(clock);
     clock = window.setInterval(() => {
+      const back = layer.querySelector<HTMLElement>('[data-comeback]');
+      if (back) back.textContent = comeBack(back.dataset.comeback!);
       const el = screen.querySelector<HTMLElement>('[data-countdown=solved]');
       if (!el) return;
       const today = utcDateOf(now());
@@ -351,8 +382,7 @@ export function startApp({ root, platform, save, audio, now }: AppDeps) {
   function showLevels(chamber: number) {
     const p = progress();
     const c = CHAMBERS[chamber];
-    layer.className = 'layer open';
-    layer.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(chamberName(c.id))}">
+    openLayer('', `<div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(chamberName(c.id))}">
       <header class="sheet-head"><h2>${esc(chamberName(c.id))}</h2>
         <button class="round" data-act="close" aria-label="${t('close')}">${icon('x')}</button></header>
       <div class="level-grid">${Array.from({ length: levelCount(chamber) }, (_, level) => {
@@ -361,7 +391,7 @@ export function startApp({ root, platform, save, audio, now }: AppDeps) {
         const open = levelUnlocked(p, { chamber, level });
         return `<button class="level ${solved ? (p.solved[key] === 3 ? 'gold' : 'solved') : ''}" data-level="${level}" ${open ? '' : 'disabled'} aria-label="${level + 1}">
           ${open ? `<b>${level + 1}</b>` : icon('lock')}${solved ? `<i class="lv-flames">${flameRow(p.solved[key])}</i>` : ''}</button>`;
-      }).join('')}</div></div>`;
+      }).join('')}</div></div>`);
     layer.querySelector('[data-act=close]')!.addEventListener('click', closeLayer);
     layer.querySelectorAll<HTMLButtonElement>('[data-level]').forEach((b) =>
       b.addEventListener('click', () => {
@@ -400,10 +430,9 @@ export function startApp({ root, platform, save, audio, now }: AppDeps) {
   function showSettings() {
     const s = data().settings;
     const inPlay = play !== null && !play.done;
-    layer.className = 'layer open';
     const toggle = (key: string, on: boolean, label: string) =>
       `<button class="toggle" data-set="${key}" role="switch" aria-checked="${on}"><span>${label}</span><i></i></button>`;
-    layer.innerHTML = `<div class="sheet small" role="dialog" aria-modal="true" aria-label="${t('settings')}">
+    openLayer('', `<div class="sheet small" role="dialog" aria-modal="true" aria-label="${t('settings')}">
       <header class="sheet-head"><h2>${t('settings')}</h2><button class="round" data-act="close" aria-label="${t('close')}">${icon('x')}</button></header>
       ${toggle('sound', s.sound, t('sound'))}
       ${toggle('music', s.music, t('music'))}
@@ -420,7 +449,7 @@ export function startApp({ root, platform, save, audio, now }: AppDeps) {
       }
       ${inPlay ? `<button class="btn-ghost wide" data-act="restart">${icon('rotate-ccw')}${t('restart')}</button>` : ''}
       ${inPlay ? `<button class="btn-ghost wide" data-act="home">${icon('chevron-left')}${t('home')}</button>` : ''}
-    </div>`;
+    </div>`);
     platform.gameplayStop();
     const close = () => {
       closeLayer();
@@ -448,9 +477,11 @@ export function startApp({ root, platform, save, audio, now }: AppDeps) {
     );
     layer.querySelector('[data-act=restart]')?.addEventListener('click', () => {
       if (!play) return;
-      const { mode } = play;
+      const { mode, paid } = play;
       const boards = { ...data().boards };
       delete boards[boardKey(mode)];
+      // Starting over gives the flames back, but advice already paid for stays paid.
+      if (paid.length) boards[boardKey(mode)] = { seals: [], marks: [], hinted: false, shadows: 0, charged: [], paid };
       update({ boards });
       closeLayer();
       startPlay(mode);
@@ -491,6 +522,8 @@ export function startApp({ root, platform, save, audio, now }: AppDeps) {
       started: false,
       say: null,
       hintShown: false,
+      paid: saved?.paid ?? [],
+      last: -1,
       trapped: false,
       busy: false,
       put: { cell: -1, at: 0 },
@@ -591,12 +624,12 @@ export function startApp({ root, platform, save, audio, now }: AppDeps) {
 
   function showRules(puzzle: Puzzle) {
     platform.gameplayStop();
-    layer.className = 'layer open';
-    layer.innerHTML = `<div class="sheet small" role="dialog" aria-modal="true" aria-label="${t('rulesTitle')}">
+    // The first chamber shows no flames on the board yet, so its rules do not speak of them.
+    const flames = play?.mode.kind === 'level' && play.mode.ref.chamber === 0 ? '' : `<div class="rule-item flames-item"><span class="flames-chip chip">${flameRow(3)}</span><p>${t('flamesHelp')}</p></div>`;
+    openLayer('', `<div class="sheet small with-rules" role="dialog" aria-modal="true" aria-label="${t('rulesTitle')}">
       <header class="sheet-head"><h2>${t('rulesTitle')}</h2><button class="round" data-act="close" aria-label="${t('close')}">${icon('x')}</button></header>
-      ${rulesHtml(puzzle)}
-      <div class="rule-item flames-item"><span class="flames-chip chip">${flameRow(3)}</span><p>${t('flamesHelp')}</p></div>
-      <button class="btn-primary" data-act="close">${t('gotIt')}</button></div>`;
+      <div class="rules-scroll">${rulesHtml(puzzle)}${flames}</div>
+      <button class="btn-primary" data-act="close">${t('gotIt')}</button></div>`, '.btn-primary');
     layer.querySelectorAll('[data-act=close]').forEach((b) =>
       b.addEventListener('click', () => {
         closeLayer();
@@ -606,15 +639,12 @@ export function startApp({ root, platform, save, audio, now }: AppDeps) {
   }
 
   function showIntro(element: Element) {
-    layer.className = 'layer open';
-    layer.innerHTML = `<div class="sheet small center intro" role="dialog" aria-modal="true" aria-label="${t(ELEMENT_NAME[element])}">
+    openLayer('', `<div class="sheet small center intro" role="dialog" aria-modal="true" aria-label="${t(ELEMENT_NAME[element])}">
       <p class="eyebrow">${t('newElement')}</p>
       <div class="intro-art">${elementArt(element)}</div>
       <h2>${t(ELEMENT_NAME[element])}</h2><p>${t(ELEMENT_TEXT[element])}</p>
-      <button class="btn-primary" data-act="close">${t('gotIt')}</button></div>`;
-    const button = layer.querySelector<HTMLButtonElement>('[data-act=close]')!;
-    button.focus({ preventScroll: true });
-    button.addEventListener('click', () => {
+      <button class="btn-primary" data-act="close">${t('gotIt')}</button></div>`);
+    layer.querySelector('[data-act=close]')!.addEventListener('click', () => {
       audio.play('tap');
       closeLayer();
     });
@@ -669,7 +699,8 @@ export function startApp({ root, platform, save, audio, now }: AppDeps) {
     }
     if (puzzle.rules === 'zones') return say('whyAny', 'say', { ...more, spot: color });
     if (next.reason === 'only') return say('whyOnly', 'say', { ...more, spot: color });
-    return say(next.numbers ? 'whyNumbers' : next.reason === 'shadow' ? 'whyShadow' : 'whyRoom', 'say', { ...more, spot: color, cross: color.filter((c) => c !== next.cell && !seals.has(c)) });
+    const why = { shadow: next.numbers ? 'whyNumbers' : 'whyShadow', room: 'whyRoom', mixed: 'whyMixed', later: 'whyLater' } as const;
+    return say(why[next.reason], 'say', { ...more, spot: color, cross: color.filter((c) => c !== next.cell && !seals.has(c)) });
   }
 
   /** What a lesson says at its current step. */
@@ -678,7 +709,7 @@ export function startApp({ root, platform, save, audio, now }: AppDeps) {
     const script = LESSON_SCRIPTS[lessonOf(play.mode) - 1];
     const right = new Set(rightCells(play.puzzle));
     const stones = [...play.seals].filter((c) => right.has(c)).length;
-    if (script.trap && !stones) play.say = play.trapped ? say(script.trap.fix, 'say', { hand: script.first }) : say(script.start, 'say', { hand: script.trap.cell });
+    if (script.trap && !stones) play.say = play.trapped ? say(script.trap.fix, 'say', { hand: script.first, calm: true }) : say(script.start, 'say', { hand: script.trap.cell });
     else if (!stones) play.say = say(script.start, 'say', { hand: script.first });
     else {
       const next = stones === 1 ? script.next : (script.more ?? script.next);
@@ -722,10 +753,12 @@ export function startApp({ root, platform, save, audio, now }: AppDeps) {
       else waitForHelp();
       return;
     }
-    audio.play('clash');
+    // The lesson asked for this stone to show what it does, so nothing sounds or looks like a mistake.
     const isTrap = script.trap && !play.trapped && cell === script.trap.cell;
+    audio.play(isTrap ? 'seal' : 'clash');
     const wrong = explainWrong(puzzle, seals, cell);
-    play.say = isTrap ? say(script.trap!.shown, 'bad', { spot: wrong.tiles }) : sayWrong(wrong);
+    if (isTrap) play.say = say(script.trap!.shown, 'say', { spot: wrong.tiles, calm: true });
+    else play.say = wrong.reason === 'full' ? say('wrongRoom', 'bad', { spot: wrong.tiles }) : sayWrong(wrong);
     play.busy = true;
     refreshPlay(cell);
     window.clearTimeout(helpTimer);
@@ -789,7 +822,11 @@ export function startApp({ root, platform, save, audio, now }: AppDeps) {
     if (play!.tool === 'mark') return say('crossOn');
     const wrong = visibleWrong(puzzle, seals);
     // Past the first chamber a colour without tiles is for the player to notice.
-    if (wrong && (wrong.reason !== 'full' || (mode.kind === 'level' && mode.ref.chamber === 0))) return sayWrong(wrong);
+    if (wrong && (wrong.reason !== 'full' || (mode.kind === 'level' && mode.ref.chamber === 0))) {
+      // "This stone" only when the stone just put down is to blame, not one from before.
+      const blamed = wrongStones(puzzle, seals).includes(play!.last);
+      return wrong.reason === 'dark' && !blamed ? say('wrongDarkOld', 'bad', { spot: wrong.tiles }) : sayWrong(wrong);
+    }
     return say('goalFull');
   }
 
@@ -829,8 +866,9 @@ export function startApp({ root, platform, save, audio, now }: AppDeps) {
     const line = coachLine();
     const closed = closedTiles(play.puzzle, play.seals);
     line.cross?.forEach((c) => closed.add(c));
-    play.board.update({ seals: play.seals, marks: play.marks, evaluation: ev, closed, spot: new Set(line.spot), torch: line.torch }, changed);
-    play.board.teach(play.done ? null : (line.hand ?? null));
+    const shown = line.calm ? { ...ev, doomed: new Set<number>() } : ev;
+    play.board.update({ seals: play.seals, marks: play.marks, evaluation: shown, closed, spot: new Set(line.spot), torch: line.torch }, changed);
+    play.board.teach(play.done ? null : (line.hand ?? null), line.calm);
     if (!play.done) drawCoach(line);
     drawChecklist(ev);
     screen.querySelectorAll<HTMLElement>('[data-hints]').forEach((b) => (b.textContent = String(progress().hints)));
@@ -853,7 +891,7 @@ export function startApp({ root, platform, save, audio, now }: AppDeps) {
   function persistBoard() {
     if (!play || lessonOf(play.mode)) return;
     update({
-      boards: { ...data().boards, [boardKey(play.mode)]: { seals: [...play.seals], marks: [...play.marks], hinted: play.hinted, shadows: play.slips.count, charged: play.slips.charged } },
+      boards: { ...data().boards, [boardKey(play.mode)]: { seals: [...play.seals], marks: [...play.marks], hinted: play.hinted, shadows: play.slips.count, charged: play.slips.charged, paid: play.paid } },
     });
   }
 
@@ -915,6 +953,7 @@ export function startApp({ root, platform, save, audio, now }: AppDeps) {
       if (twin !== undefined) play.seals.delete(twin);
       play.marks.delete(cell);
       play.seals.add(cell);
+      play.last = cell;
       placed = true;
     }
     const ev = refreshPlay(placed ? cell : undefined);
@@ -935,6 +974,7 @@ export function startApp({ root, platform, save, audio, now }: AppDeps) {
     if (!play) return;
     play.say = null;
     play.hintShown = false;
+    play.last = -1;
     play.put = { cell: -1, at: 0 };
     screen.querySelectorAll('[data-act=hint]').forEach((b) => b.classList.remove('call'));
   }
@@ -974,7 +1014,8 @@ export function startApp({ root, platform, save, audio, now }: AppDeps) {
 
   /**
    * A hint says why and points the hand; the player makes the move. First a wrong stone,
-   * else the easiest next one. In the first chamber hints are free.
+   * else the easiest next one. In the first chamber hints are free, and so is advice
+   * already paid for: the same stones on the board always give the same hint.
    */
   function hint() {
     if (!play || play.done || lessonOf(play.mode)) return;
@@ -983,11 +1024,13 @@ export function startApp({ root, platform, save, audio, now }: AppDeps) {
     const wrong = wrongStones(puzzle, seals)[0];
     const next = wrong === undefined ? explainNext(puzzle, seals) : null;
     if (wrong === undefined && !next) return;
-    if (!(mode.kind === 'level' && mode.ref.chamber === 0)) {
+    const layout = layoutKey(seals);
+    if (!(mode.kind === 'level' && mode.ref.chamber === 0) && !play.paid.includes(layout)) {
       const spent = spendHint(progress());
       if (spent) setProgress(spent);
       else if (freeHintIn() > 0) return showHintSheet();
       else play.waitingSince = now();
+      play.paid = [...play.paid, layout].slice(-200);
     }
     beginGameplay();
     moved();
@@ -1012,22 +1055,39 @@ export function startApp({ root, platform, save, audio, now }: AppDeps) {
     const resume = () => {
       if (play?.started && !play.done) platform.gameplayStart();
     };
-    layer.className = 'layer open';
-    layer.innerHTML = `<div class="sheet small center" role="dialog" aria-modal="true" aria-label="${t('noHintsTitle')}">
+    const waiting = () => `${t('needCoins', { price: HINT_PRICE, coins: progress().coins })} ${t('freeHint', { time: formatCountdown(freeHintIn()).slice(3) })}`;
+    openLayer('', `<div class="sheet small center" role="dialog" aria-modal="true" aria-label="${t('noHintsTitle')}">
       <span class="sheet-ico">${icon('lightbulb')}</span>
-      <h2>${t('noHintsTitle')}</h2><p>${canBuy ? t(ads ? 'noHintsBodyAds' : 'noHintsBody') : `${t('needCoins', { price: HINT_PRICE, coins: progress().coins })} ${t('freeHint', { time: formatCountdown(freeHintIn()).slice(3) })}`}</p>
+      <h2>${t('noHintsTitle')}</h2><p data-wait>${canBuy ? t(ads ? 'noHintsBodyAds' : 'noHintsBody') : waiting()}</p>
       <button class="btn-primary" data-act="buy" ${canBuy ? '' : 'disabled'}>${icon('coins')}${t('buyHint', { price: HINT_PRICE })}</button>
       ${ads ? `<button class="btn-ghost" data-act="ad">${icon('film')}${t('watchAd')}</button>` : ''}
-      <button class="btn-ghost" data-act="close">${t('notNow')}</button></div>`;
+      <button class="btn-ghost" data-act="close">${t('notNow')}</button></div>`, canBuy ? '[data-act=buy]' : '[data-act=close]');
+    if (!canBuy) {
+      // The wait runs down in front of the player and ends in the hint itself.
+      const text = layer.querySelector<HTMLElement>('[data-wait]')!;
+      const buy = layer.querySelector<HTMLButtonElement>('[data-act=buy]')!;
+      const tick = window.setInterval(() => {
+        if (!text.isConnected) return window.clearInterval(tick);
+        if (freeHintIn() > 0) return void (text.textContent = waiting());
+        window.clearInterval(tick);
+        text.textContent = t('freeHintReady');
+        buy.innerHTML = `${icon('lightbulb')}${t('takeHint')}`;
+        buy.dataset.act = 'free';
+        buy.disabled = false;
+        buy.focus({ preventScroll: true });
+      }, 500);
+    }
     layer.querySelector('[data-act=close]')!.addEventListener('click', () => {
       closeLayer();
       resume();
     });
-    layer.querySelector('[data-act=buy]')!.addEventListener('click', () => {
-      const bought = buyHint(progress());
-      if (!bought) return;
-      setProgress(bought);
-      audio.play('coin');
+    layer.querySelector('[data-act=buy]')!.addEventListener('click', (e) => {
+      if ((e.currentTarget as HTMLElement).dataset.act === 'buy') {
+        const bought = buyHint(progress());
+        if (!bought) return;
+        setProgress(bought);
+        audio.play('coin');
+      }
       closeLayer();
       resume();
       hint();
@@ -1078,7 +1138,8 @@ export function startApp({ root, platform, save, audio, now }: AppDeps) {
       setProgress(p);
       if (flames === 3 && reward.counted) platform.happytime();
       const seconds = Math.round((now() - (current.startedAt || now())) / 1000);
-      window.setTimeout(() => showSolved({ coins: reward.coins, flames, slips: current.slips.count, relic: reward.relic, hints: 0, daily: reward.streak, seconds }), delay);
+      const { date } = current.mode;
+      winTimer = window.setTimeout(() => showSolved({ coins: reward.coins, flames, slips: current.slips.count, relic: reward.relic, hints: 0, daily: reward.streak, date, seconds }), delay);
       return;
     }
     const ref = current.mode.ref;
@@ -1092,9 +1153,8 @@ export function startApp({ root, platform, save, audio, now }: AppDeps) {
       // Lessons run into each other: a word of praise, then the next one opens by itself.
       lessonCoins += reward.coins;
       drawCoach(say((['praise1', 'praise2', 'praise3'] as const)[lesson % 3], 'good'));
-      window.setTimeout(
+      winTimer = window.setTimeout(
         () => {
-          if (play !== current) return;
           if (lesson < LESSONS) startLevel({ chamber: 0, level: lesson });
           else showLearned();
         },
@@ -1103,55 +1163,50 @@ export function startApp({ root, platform, save, audio, now }: AppDeps) {
       return;
     }
     if (reward.relic) platform.happytime();
-    window.setTimeout(() => showSolved({ coins: reward.coins, flames, slips: current.slips.count, relic: reward.relic, hints: reward.hints, daily: null, ref }), delay);
+    winTimer = window.setTimeout(() => showSolved({ coins: reward.coins, flames, slips: current.slips.count, relic: reward.relic, hints: reward.hints, daily: null, ref }), delay);
   }
 
   /** After the last lesson: the three rules once more, then the first real level. */
   function showLearned() {
-    layer.className = 'layer open solved-layer';
-    layer.innerHTML = `<div class="sheet solved center learned" role="dialog" aria-modal="true" aria-label="${t('learnedTitle')}">
+    openLayer('solved-layer', `<div class="sheet solved center learned with-rules" role="dialog" aria-modal="true" aria-label="${t('learnedTitle')}">
         <h2>${t('learnedTitle')}</h2><p>${t('learnedText')}</p>
-        ${rulesHtml(campaign[0].levels[LESSONS - 1])}
+        <div class="rules-scroll">${rulesHtml(campaign[0].levels[LESSONS - 1])}</div>
         ${lessonCoins ? `<p class="reward" data-reward>${icon('coins')}<b>${t('coinsPlus', { n: lessonCoins })}</b></p>` : ''}
         <button class="btn-primary" data-act="next">${t('learnedPlay')}${icon('chevron-right')}</button>
-      </div>`;
+      </div>`, '[data-act=next]');
     lessonCoins = 0;
-    const button = layer.querySelector<HTMLButtonElement>('[data-act=next]')!;
-    button.focus({ preventScroll: true });
-    button.addEventListener('click', () => {
+    layer.querySelector('[data-act=next]')!.addEventListener('click', () => {
       audio.play('tap');
       startLevel({ chamber: 0, level: LESSONS });
     });
   }
 
-  function showSolved(r: { coins: number; flames: Flames; slips: number; relic: string | null; hints: number; daily: number | null; ref?: LevelRef; seconds?: number }) {
+  function showSolved(r: { coins: number; flames: Flames; slips: number; relic: string | null; hints: number; daily: number | null; ref?: LevelRef; date?: string; seconds?: number }) {
     if (!play) return;
     const ref = r.ref;
     const chamberDone = ref !== undefined && r.relic !== null;
     const next = ref ? followUp(ref) : null;
-    layer.className = `layer open solved-layer ${r.relic ? 'with-relic' : ''}`;
     const relicBlock = r.relic
       ? `<div class="relic-reveal"><div class="rays"></div><span class="relic-ico big owned">${icon(r.relic)}</span></div>
          <p class="eyebrow">${chamberDone ? t('chamberOpened') : t('relicFound')}</p><h2>${esc(relicName(r.relic))}</h2>
          ${chamberDone ? `<p class="bonus">${t('relicBonus', { hints: r.hints })}</p>` : ''}`
       : `<div class="burst-wrap"><div class="rays"></div><div class="seal-burst">${icon('sun', 'ic burst')}</div></div><h2>${r.daily !== null ? t('dailyDone') : t('solvedTitle')}</h2>`;
-    layer.innerHTML = `<div class="doors" aria-hidden="true"><i class="door-l"></i><i class="door-r"></i><i class="door-light"></i></div>
+    openLayer(`solved-layer ${r.relic ? 'with-relic' : ''}`, `<div class="doors" aria-hidden="true"><i class="door-l"></i><i class="door-r"></i><i class="door-light"></i></div>
       <div class="sheet solved center" role="dialog" aria-modal="true">
         ${relicBlock}
         <div class="flames-big" aria-label="${t('flamesLeft', { n: r.flames })}">${flameRow(r.flames)}</div>
         <p class="edition ${r.flames === 3 ? 'gold' : ''}">${editionText(r.flames, r.slips)}</p>
         ${r.coins ? `<p class="reward" data-reward>${icon('coins')}<b>${t('coinsPlus', { n: r.coins })}</b></p>` : ''}
-        ${r.daily !== null ? `<p class="streak-line">${icon('flame')}${t('streakDays', { n: r.daily })} · ${t('comeBack', { time: formatCountdown(msUntilNextUtcDay(now())) })}</p>
+        ${r.daily !== null ? `<p class="streak-line">${icon('flame')}${t('streakDays', { n: r.daily })} · <span data-comeback="${r.date}">${comeBack(r.date!)}</span></p>
           <button class="btn-ghost slim" data-act="copy">${icon('copy')}<span>${t('copyResult')}</span></button>` : dailyStrip()}
         <div class="solved-actions">
           ${next ? `<button class="btn-primary" data-act="next">${t('next')}${icon('chevron-right')}</button>` : ''}
           <button class="btn-ghost" data-act="${r.daily !== null ? 'home' : 'chambers'}">${r.daily !== null ? t('home') : t('toChambers')}</button>
         </div>
-      </div>`;
+      </div>`, next ? '[data-act=next]' : '.solved-actions button');
     if (r.relic) window.setTimeout(() => audio.play('relic'), reducedMotion() ? 0 : 450);
     flyCoins(r.coins);
     const nextBtn = layer.querySelector<HTMLButtonElement>('[data-act=next]');
-    nextBtn?.focus({ preventScroll: true });
     nextBtn?.addEventListener('click', async () => {
       if (!next) return;
       nextBtn.disabled = true;
@@ -1173,7 +1228,7 @@ export function startApp({ root, platform, save, audio, now }: AppDeps) {
     copy?.addEventListener('click', async () => {
       const mm = Math.floor((r.seconds ?? 0) / 60);
       const ss = String((r.seconds ?? 0) % 60).padStart(2, '0');
-      const text = `${t('title')} · ${t('daily')} ${utcDateOf(now())} · ${'🔥'.repeat(r.flames)}${'▫️'.repeat(3 - r.flames)} · ${mm}:${ss} · ${t('streak', { n: r.daily ?? 0 })}`;
+      const text = `${t('title')} · ${t('daily')} ${r.date} · ${'🔥'.repeat(r.flames)}${'▫️'.repeat(3 - r.flames)} · ${mm}:${ss} · ${t('streak', { n: r.daily ?? 0 })}`;
       try {
         await navigator.clipboard.writeText(text);
         copy.querySelector('span')!.textContent = t('copied');

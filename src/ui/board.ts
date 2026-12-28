@@ -57,8 +57,8 @@ export interface Board {
   celebrate(): void;
   /** 'slip' marks a wrong seal that just cost a flame, 'no' a tile that takes no stone. */
   flash(cell: number, kind: 'hint' | 'remove' | 'slip' | 'no' | 'blocker'): void;
-  /** Points the hand at a tile, or takes it away. */
-  teach(cell: number | null): void;
+  /** Points the hand at a tile, or takes it away. `inviting` hides the dark sign on that tile. */
+  teach(cell: number | null, inviting?: boolean): void;
   /** Makes the hand jump when the player taps next to it. */
   nudge(): void;
 }
@@ -201,8 +201,12 @@ export function createBoard(puzzle: Puzzle, onTile: (cell: number, alt: boolean)
     const done = drag;
     endDrag();
     if (!done?.moved) return;
-    const under = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLButtonElement>('.tile');
-    if (under && tilesEl.contains(under) && !under.disabled && Number(under.dataset.cell) !== done.from) onDrag(done.from, Number(under.dataset.cell));
+    // From the grid itself: the dragged stone may still lie under the pointer.
+    const box = tilesEl.getBoundingClientRect();
+    const [x, y] = [Math.floor(((e.clientX - box.left) / box.width) * n), Math.floor(((e.clientY - box.top) / box.height) * n)];
+    if (x < 0 || y < 0 || x >= n || y >= n) return;
+    const to = y * n + x;
+    if (to !== done.from && !tiles[to].disabled) onDrag(done.from, to);
   };
   tilesEl.addEventListener('pointerdown', () => {
     // The pointer may leave the board, so the rest of the drag is watched on the window.
@@ -403,8 +407,9 @@ export function createBoard(puzzle: Puzzle, onTile: (cell: number, alt: boolean)
       void tile.offsetWidth;
       tile.classList.add(`flash-${kind}`);
     },
-    teach(cell) {
+    teach(cell, inviting = false) {
       root.classList.toggle('teaching', cell !== null);
+      tiles.forEach((tile, c) => tile.classList.toggle('inviting', inviting && c === cell));
       if (cell === null) return;
       const [x, y] = center(cell);
       hand.style.setProperty('--x', String(x));

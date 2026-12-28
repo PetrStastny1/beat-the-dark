@@ -1,19 +1,10 @@
 import { type Page, expect, test } from '@playwright/test';
-import { expectNoErrors, levels, playLessons, saveWith, seedSave, solve, watchConsole } from './helpers.ts';
+import { expectNoErrors, levels, playLessons, saveWith, seedSave, solve, takeHint, watchConsole } from './helpers.ts';
 
 /** Asks for a hint and puts the stone where the hand points. */
 async function followHint(page: Page) {
   await page.locator('.tool[data-act=hint]:visible').click();
   await takeHint(page);
-}
-
-async function takeHint(page: Page) {
-  await expect(page.locator('.board.teaching')).toBeVisible();
-  await expect(page.locator('.coach')).not.toHaveText('');
-  // The hand sits on the centre of its tile (one frame later: positions change with a 1 ms transition).
-  await page.waitForTimeout(80);
-  const at = (await page.locator('.teach-hand').boundingBox())!;
-  await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
 }
 
 test('home shows the daily treasure; it plays, pays and starts a streak', async ({ page }) => {

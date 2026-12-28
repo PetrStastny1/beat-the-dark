@@ -30,7 +30,7 @@ Two rounds with real people failed on words ("seal", "zone") and on the light ru
 
 The stone can also be dragged along its color. The rest of the first chamber stays bare too: board, Undo, Rules, Hint; crosses, coins, flames and relics start in the second chamber.
 
-On screen in a lesson: one sentence, the board, the hand, the progress dots. No tools, coins, flames or side panels. A wrong stone stays 2.3 s so the player sees what it does, then goes back by itself; nothing is ever lost. After 6 s without a tap the hand shows the next tile and the line says why. Lessons run into each other; the last one ends with the three rules as wrong/right pictures.
+On screen in a lesson: one sentence, the board, the hand, the progress dots. No tools, coins, flames or side panels. The stone lesson 3 asks for on purpose is shown calmly, without alarm colors or sound: the player did what the hand said. A wrong stone of the player's own stays 2.3 s so the player sees what it does, then goes back by itself; nothing is ever lost. After 6 s without a tap the hand shows the next tile and the line says why. Lessons run into each other; the last one ends with the three rules as wrong/right pictures.
 
 Level 6 is a 4×4 with everything together, 5×5 from level 7, numbers from level 8.
 
@@ -38,14 +38,14 @@ Level 6 is a 4×4 with everything together, 5×5 from level 7, numbers from leve
 - One line above the board: the goal, what went wrong ("This stone leaves a tile dark"), or the reason behind a hint.
 - Tiles next to a stone of another color are crossed out by the game. A tap on one shakes and says "The stones would touch here"; it costs nothing. So two stones never touch and a color never holds two.
 - A dark tile keeps a trace of its color and shows a crossed-out flame.
-- A hint does not play for the player: it points the hand and says why (last free tile, no light can reach it, a number, anywhere else would leave the dark). `explain.ts` finds the easiest true reason; a unit test walks every level and daily puzzle with it. Asking again before the next move is free, and all hints in the first chamber are free.
+- A hint does not play for the player: it points the hand and says why (last free tile, no light can reach it, a number, anywhere else would leave the dark). `explain.ts` finds the easiest true reason; a unit test walks every level and daily puzzle with it. Every reason is proven for each other tile of the color before it is said (test over 402 boards, also in random order). Advice is paid for once per stone layout, so asking again on the same stones is free, also after a refused tap, a reload or a restart; all hints in the first chamber are free.
 - The Rules button and the desktop panel show the three rules as wrong/right pictures plus the elements of the board.
 
 ## Free answers
 After the lessons and level 6, at most 30 % of a level's seals (⌊0.3·n⌋) may be given away without deduction: seals on tiles no torch reaches on the empty board plus seals a reach number pins directly. The generator rejects anything above (`maxGiven`), a unit test checks every level and pooled treasure.
 
 ## Flames (reward deduction, not trial)
-Flames are the score of a solve. Every wrong seal (one that is not in the solution) costs one flame, once per placement: as soon as it visibly breaks a rule (a *shadow*: a numbered torch starved, a dark tile that can no longer take a seal) or, if the board never showed it, when it leaves the board (tap, mark, undo or a hint removing it). Flames go down to 0, so trial and error always costs. A hint caps the result at 2. 3 flames = gold edition. Shown to the player in one line: "Every wrong seal costs a flame, whether it casts a shadow or you take it back. A hint caps at two." No lives, no blocking.
+Flames are the score of a solve. Every wrong seal (one that is not in the solution) costs one flame, once per placement: as soon as it visibly breaks a rule (a *shadow*: a numbered torch starved, a dark tile that can no longer take a seal) or, if the board never showed it, when it leaves the board (tap, mark, undo or a hint removing it). Flames go down to 0, so trial and error always costs. A hint caps the result at 2. 3 flames = gold edition. Shown to the player in one line: "Flames are your score. Each wrong stone puts one out, but you can never lose." No lives, no blocking. The first chamber hides the flames, so its rules do not mention them.
 
 ## Campaign
 12 chambers × 10 levels (120, phone and desktop, max 7×7) + Grand Vault 12 × 8×8 (desktop/large screens only, opens after 4 chambers). Curve from `src/game/logic/campaign.ts`: five lessons (3×3 and one 4×4), a 4×4 with everything at level 6, 5×5 from level 7, the first trial deduction at level 9, then mixes of elements with rising trial-deduction depth (tier2 up to 9). Completing a chamber gives its relic, 50 coins and a hint; the next chamber starts with one tap (midgame ad only here, Full Launch).

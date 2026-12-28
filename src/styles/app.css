@@ -171,6 +171,8 @@ button:focus-visible { outline: 2px solid var(--gold-hi); outline-offset: 2px; }
   background: var(--torch); -webkit-mask: var(--no-light) center / contain no-repeat; mask: var(--no-light) center / contain no-repeat; }
 .tile.dark:not(.seal) .ember { opacity: 1; animation: ember-pulse 1.6s ease-in-out infinite; }
 .tile.doomed .ember { background: var(--danger); animation-duration: 0.8s; }
+/* The tile a lesson invites the player to: the hand alone, without the sign that says "no light". */
+.tile.inviting.dark:not(.seal) .ember { opacity: 0; animation: none; }
 @keyframes ember-pulse { 50% { opacity: 0.45; transform: scale(0.88); } }
 /* A cross is its own element, above the beams' glow on the tile. Dark = the game crossed the tile
    out (a stone would touch another one), pale = the player did. */
@@ -382,15 +384,16 @@ button:focus-visible { outline: 2px solid var(--gold-hi); outline-offset: 2px; }
 .relic-card { border-radius: 18px; background: var(--panel); border: 1px solid var(--line); padding: 16px 12px; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
 .relic-card .relic-ico { width: 64px; height: 64px; border-radius: 20px; }
 .relic-card strong { font-family: var(--display); font-size: 16px; font-weight: 600; }
-.relic-card > span:last-child { font-size: 12px; color: var(--text-3); }
-.relic-card:not(.owned) { opacity: 0.6; }
+.relic-card > span:last-child { font-size: 12px; color: var(--text-2); }
+.relic-card:not(.owned) { background: rgba(32, 27, 21, 0.45); }
+.relic-card:not(.owned) .relic-ico, .relic-card:not(.owned) strong { opacity: 0.6; }
 .relic-card.gilded { border-color: rgba(246, 219, 160, 0.6); box-shadow: 0 0 22px rgba(255, 200, 110, 0.18); }
 
 /* ------------------------------------------------------------------ layer & sheets */
 .layer { position: fixed; inset: 0; z-index: 20; display: none; }
-.layer.open { display: grid; place-items: center; padding: 16px; background: rgba(6, 5, 4, 0.62); backdrop-filter: blur(4px); animation: fade-in 220ms ease; }
+.layer.open { display: grid; grid-template-rows: minmax(0, 1fr); place-items: center; padding: 16px; background: rgba(6, 5, 4, 0.62); backdrop-filter: blur(4px); animation: fade-in 220ms ease; }
 @keyframes fade-in { from { opacity: 0; } }
-.sheet { position: relative; width: min(100%, 440px); max-height: 100%; overflow-y: auto; border-radius: 26px; padding: 20px;
+.sheet { position: relative; width: min(100%, 440px); max-height: calc(100dvh - 32px); overflow-y: auto; border-radius: 26px; padding: 20px;
   background: var(--grain), linear-gradient(180deg, #2c241c, #18130f); border: 1px solid var(--line-strong);
   box-shadow: 0 30px 80px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(0, 0, 0, 0.5); display: grid; gap: 12px; animation: sheet-in 360ms var(--ease-out-back); }
 @keyframes sheet-in { from { transform: translateY(24px) scale(0.96); opacity: 0; } }
@@ -547,6 +550,11 @@ button:focus-visible { outline: 2px solid var(--gold-hi); outline-offset: 2px; }
   .play .panel .rule-item:has(.rule-el) { grid-template-columns: 66px 1fr; gap: 8px; }
 }
 .learned .rules-list { margin: 4px 0; }
+/* Sheets with rules: the rules scroll when a window is too low for them, the button never leaves the screen. */
+.sheet.with-rules { display: flex; flex-direction: column; align-items: stretch; overflow: hidden; }
+.sheet.with-rules > * { flex: none; }
+.sheet.with-rules > .rules-scroll { flex: 0 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: thin; display: grid; gap: 14px; }
+.sheet.with-rules > .reward { align-self: center; }
 .intro p:not(.eyebrow) { font-size: 17px; line-height: 1.35; font-weight: 600; color: var(--text); }
 @media (min-width: 1000px) and (min-height: 560px) {
   .coach { font-size: 19px; }
@@ -555,6 +563,23 @@ button:focus-visible { outline: 2px solid var(--gold-hi); outline-offset: 2px; }
 .spark { position: fixed; z-index: 30; width: 7px; height: 7px; border-radius: 50%; pointer-events: none; background: #fff1c4; box-shadow: 0 0 10px 3px rgba(255, 190, 90, 0.85); }
 .stage { position: relative; }
 .stage::before { content: ''; position: absolute; inset: -18%; pointer-events: none; background: radial-gradient(closest-side, rgba(255, 175, 80, 0.16), transparent 75%); }
+
+/* Wide but low windows (laptops with browser bars, portal iframes, phones sideways): the three rules side by side. */
+@media (min-width: 640px) and (max-height: 800px) {
+  .sheet.with-rules { width: min(740px, calc(100vw - 32px)); max-width: none; gap: 10px; padding: 16px 20px; }
+  .sheet.with-rules .rules-list { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  .sheet.with-rules .rule-item { align-content: start; }
+  .sheet.with-rules .rule-el { padding: 0 8%; }
+}
+@media (min-width: 640px) and (max-height: 640px) {
+  .sheet.with-rules { gap: 8px; padding: 14px 18px; }
+  .sheet.with-rules .rule-pair { grid-template-columns: 1fr; gap: 6px; }
+  .sheet.with-rules .rule-pic { padding: 3px 14%; }
+  .sheet.with-rules .rule-item p { font-size: 14px; }
+  .sheet.solved.learned { padding: 14px 18px 18px; }
+  .sheet.learned > p { display: none; }
+  .sheet.learned .btn-primary { min-height: 50px; }
+}
 
 /* ------------------------------------------------------------------ short landscape (portal iframe 800x450, phones sideways) */
 @media (orientation: landscape) and (max-height: 640px) and (max-width: 999px), (orientation: landscape) and (max-height: 559px) {
@@ -566,16 +591,6 @@ button:focus-visible { outline: 2px solid var(--gold-hi); outline-offset: 2px; }
   .play .coach { font-size: 15px; place-items: start; min-height: 3.9em; }
   .play.lesson .coach { font-size: 19px; min-height: 5.2em; }
   .play .checklist { justify-content: flex-start; }
-  /* The three rules side by side, so the sheet fits without scrolling. */
-  .sheet:has(.rules-list) { width: min(740px, calc(100vw - 32px)); max-width: none; gap: 8px; padding: 14px 18px; }
-  .sheet .rules-list { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
-  .sheet .rule-pair { grid-template-columns: 1fr; gap: 6px; }
-  .sheet .rule-pic { padding: 3px 14%; }
-  .sheet .rule-item p { font-size: 14px; }
-  .sheet .rule-el { padding: 0 8%; }
-  .sheet.solved.learned { padding: 14px 18px 18px; }
-  .sheet.learned > p { display: none; }
-  .sheet.learned .btn-primary { min-height: 50px; }
   .play .main > .bar { grid-area: bar; }
   .play .main .bar .round { width: 40px; height: 40px; }
   .play .main .bar .mid strong { font-size: 18px; }
@@ -732,6 +747,22 @@ button:focus-visible { outline: 2px solid var(--gold-hi); outline-offset: 2px; }
 @media (orientation: portrait) and (max-height: 700px) {
   .home .door-art { display: none; }
   .play-medal { margin-top: 18px; }
+}
+/* The smallest phones (320 px): level buttons shrink with the sheet, and the win sheet stays whole. */
+@media (max-width: 350px) {
+  .level-grid { gap: 6px; }
+  .level { min-height: 0; min-width: 0; }
+}
+@media (orientation: portrait) and (max-height: 620px) {
+  .sheet.solved:not(.learned) { gap: 8px; padding: 16px 18px; }
+  .sheet.solved h2 { font-size: 26px; }
+  .sheet.solved .relic-reveal { width: 96px; height: 96px; }
+  .sheet.solved .relic-ico.big { width: 80px; height: 80px; border-radius: 24px; }
+  .sheet.solved .relic-ico.big .ic { width: 40px; height: 40px; }
+  .sheet.solved .burst-wrap { width: 100px; height: 100px; }
+  .sheet.solved .burst-wrap .seal-burst { width: 88px; height: 88px; }
+  .sheet.solved .flames-big .fl .ic { width: 36px; height: 36px; }
+  .sheet.solved .btn-primary { min-height: 52px; }
 }
 /* Short landscape: the win sheet puts the medal left and the rest right, so Next is always on screen. */
 @media (orientation: landscape) and (max-height: 640px) and (max-width: 999px), (orientation: landscape) and (max-height: 559px) {

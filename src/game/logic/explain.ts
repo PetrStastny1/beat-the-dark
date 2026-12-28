@@ -6,10 +6,13 @@ import { type Puzzle, canShowReach, chainTiles, evaluate, rightCells, usesLight,
  * number: the tile right after a numbered torch's lit run.
  * dark:   no light can ever reach this tile, so only a stone can go there.
  * only:   the last free tile of its colour.
- * shadow: anywhere else in its colour a stone would leave a tile dark.
- * room:   anywhere else in its colour another colour would run out of tiles, or a rule breaks later.
+ * shadow: anywhere else in its colour a stone leaves a tile dark for good.
+ * room:   anywhere else in its colour some other colour gets no stone without touching.
+ * mixed:  anywhere else one of the two happens.
+ * later:  anywhere else it only goes wrong further on.
+ * Each of them is checked for every other tile of the colour, so the sentence is always true.
  */
-export type PlaceReason = 'number' | 'dark' | 'only' | 'shadow' | 'room';
+export type PlaceReason = 'number' | 'dark' | 'only' | 'shadow' | 'room' | 'mixed' | 'later';
 
 export interface Place {
   cell: number;
@@ -86,8 +89,18 @@ export function wrongStones(p: Puzzle, stones: ReadonlySet<number>): number[] {
 export function explainWrong(p: Puzzle, stones: ReadonlySet<number>, cell: number): Wrong {
   const right = new Set(rightCells(p));
   // Only this stone is on trial, so other wrong stones do not take the blame or give it.
-  const others = new Set([...stones].filter((c) => c !== cell && right.has(c)));
-  return visibleWrong(p, new Set([...others, cell])) ?? visibleWrong(p, new Set([cell])) ?? { reason: 'later', tiles: [] };
+  const others = [...stones].filter((c) => c !== cell && right.has(c));
+  for (const trial of [new Set([...others, cell]), new Set([cell])]) {
+    const w = visibleWrong(p, trial);
+    if (!w || w.reason !== 'dark') {
+      if (w) return w;
+      continue;
+    }
+    // A dark tile under another (wrong) stone does not look dark, so it proves nothing to the player.
+    const tiles = w.tiles.filter((c) => !stones.has(c));
+    if (tiles.length) return { ...w, tiles };
+  }
+  return { reason: 'later', tiles: [] };
 }
 
 /** The easiest next stone for a board whose stones are all right, with the reason to say. */
@@ -98,9 +111,8 @@ export function explainNext(p: Puzzle, stones: ReadonlySet<number>): Place | nul
     const first = [...open.values()][0][0];
     return { cell: p.seals.find((c) => open.has(p.zones[c])) ?? first, reason: 'only' };
   }
-  const light = usesLight(p);
   const free = new Set([...open.values()].flat());
-  if (light) {
+  if (usesLight(p)) {
     const ev = evaluate(p, stones);
     // The last free tile of a colour is the plainest reason of all; then darkness, then numbers.
     for (const cells of open.values()) if (cells.length === 1) return { cell: cells[0], reason: ev.dark[cells[0]] ? 'dark' : 'only' };
@@ -113,36 +125,46 @@ export function explainNext(p: Puzzle, stones: ReadonlySet<number>): Place | nul
     }
   }
   for (const cells of open.values()) if (cells.length === 1) return { cell: cells[0], reason: 'only' };
-  // Cross out every tile whose stone would spoil something at once, then look again.
-  let reason: PlaceReason = light ? 'shadow' : 'room';
-  const byNumber = new Set<number>();
-  const left = new Map([...open].map(([z, cells]) => [z, [...cells]]));
-  for (let round = 0; round < p.n * p.n; round++) {
-    let changed = false;
-    for (const [z, cells] of left) {
-      const keep = cells.filter((c) => {
-        const next = new Set([...stones, c]);
-        if (light && round === 0) {
-          const ev = evaluate(p, next);
-          if (ev.doomed.size) return false;
-          if (ev.torchState.includes('under')) {
-            byNumber.add(z);
-            return false;
-          }
-        }
-        // A colour that would lose its last possible tile.
-        if (round > 0) for (const [other, rest] of left) if (other !== z && rest.every((o) => near(p.n, o, c))) return false;
-        return true;
-      });
-      if (keep.length !== cells.length) {
-        left.set(z, keep);
-        changed = true;
-      }
-    }
-    for (const [z, cells] of left) if (cells.length === 1) return { cell: cells[0], reason, ...(reason === 'shadow' && byNumber.has(z) ? { numbers: true } : {}) };
-    reason = 'room';
-    if (!changed && round > 0) break;
+  // Every other tile of a colour is put on trial; the colour with the plainest reason goes first.
+  const ranks: PlaceReason[] = ['shadow', 'room', 'mixed', 'later'];
+  let best: { place: Place; rank: number; others: number } | null = null;
+  for (const [z, cells] of open) {
+    const cell = p.seals.find((c) => p.zones[c] === z)!;
+    const faults = cells.filter((c) => c !== cell).map((c) => faultOf(p, stones, c));
+    const has = (f: Fault) => faults.includes(f);
+    const reason: PlaceReason = has('later') || (has('room') && has('number')) ? 'later' : !has('room') ? 'shadow' : has('dark') ? 'mixed' : 'room';
+    const rank = ranks.indexOf(reason);
+    if (best && (best.rank < rank || (best.rank === rank && best.others <= faults.length))) continue;
+    best = { place: { cell, reason, ...(reason === 'shadow' && has('number') ? { numbers: true } : {}) }, rank, others: faults.length };
   }
-  const cell = p.seals.find((c) => !stones.has(c));
-  return cell === undefined ? null : { cell, reason: 'room' };
+  return best!.place;
+}
+
+type Fault = 'dark' | 'number' | 'room' | 'later';
+
+/** The plainest thing a stone on this tile spoils; 'later' when nothing shows yet. */
+function faultOf(p: Puzzle, stones: ReadonlySet<number>, cell: number): Fault {
+  const next = new Set([...stones, cell]);
+  if (usesLight(p)) {
+    const ev = evaluate(p, next);
+    if (ev.doomed.size) return 'dark';
+    if (ev.torchState.includes('under')) return 'number';
+  }
+  return roomLeft(p, next) ? 'later' : 'room';
+}
+
+/** Whether every colour still without a stone can get one with no two touching (light aside). */
+export function roomLeft(p: Puzzle, stones: ReadonlySet<number>): boolean {
+  const colors = [...openTiles(p, stones).values()].sort((a, b) => a.length - b.length);
+  const put: number[] = [];
+  const fits = (k: number): boolean =>
+    k === colors.length ||
+    colors[k].some((c) => {
+      if (put.some((o) => near(p.n, o, c))) return false;
+      put.push(c);
+      const ok = fits(k + 1);
+      put.pop();
+      return ok;
+    });
+  return fits(0);
 }

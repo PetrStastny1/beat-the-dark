@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { chamberComplete, completeLevel, levelUnlocked } from '../logic/progress.ts';
-import { type SaveData, BACKUP_KEY, SAVE_KEY, SAVE_VERSION, newSave, openSave, parseSave, readSave } from './save.ts';
+import { BACKUP_KEY, layoutKey, newSave, openSave, parseSave, readSave, SAVE_KEY, SAVE_VERSION, type SaveData } from './save.ts';
 
 /**
  * Written by the build at commit 4981457 itself: its openSave/completeLevel/completeDaily/buyHint
@@ -157,4 +157,32 @@ test('migration is stable: the migrated save is written as v2 and reads back the
   first.set(first.get());
   assert.equal(JSON.parse(store.map.get(SAVE_KEY)!).v, SAVE_VERSION);
   assert.deepEqual(openSave(store).get(), first.get());
+});
+
+test('two tabs on one save keep what the other one wrote', () => {
+  const store = memoryStore();
+  const a = openSave(store);
+  const b = openSave(store);
+  a.set({ ...a.get(), progress: { ...a.get().progress, solved: { 'antechamber/0': 3 }, coins: 25 } });
+  b.set({ ...b.get(), settings: { ...b.get().settings, sound: false } });
+  const reopened = openSave(store).get();
+  assert.deepEqual(reopened.progress.solved, { 'antechamber/0': 3 });
+  assert.equal(reopened.progress.coins, 25);
+  assert.equal(reopened.settings.sound, false);
+  assert.equal(a.get().settings.sound, false);
+  // Emptied or unreadable storage does not wipe the running game.
+  store.map.delete(SAVE_KEY);
+  assert.equal(a.get().progress.coins, 25);
+  store.map.set(SAVE_KEY, '{nope');
+  assert.equal(a.get().progress.coins, 25);
+});
+
+test('advice already paid for is kept with its board; a damaged list is dropped', () => {
+  const board = { seals: [4], marks: [], hinted: true, shadows: 0, charged: [], paid: ['', '4', layoutKey([14, 4])] };
+  const text = (paid: unknown) => JSON.stringify({ ...newSave(), boards: { 'echoes/0': { ...board, paid } } });
+  assert.deepEqual(readSave(text(board.paid)), { data: { ...newSave(), boards: { 'echoes/0': board } }, changed: false });
+  assert.equal(layoutKey([14, 4]), '4,14');
+  const damaged = readSave(text(['4', 7]));
+  assert.equal(damaged.changed, true);
+  assert.equal(damaged.data.boards['echoes/0'].paid, undefined);
 });
