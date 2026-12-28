@@ -150,10 +150,11 @@ export function createBoard(puzzle: Puzzle, onTile: (cell: number, alt: boolean)
   /** The browser reports a click at the end of a mouse drag, too; that one is not a tap. */
   let dragged = false;
   tilesEl.addEventListener('pointerdown', (e) => {
-    const tile = (e.target as HTMLElement).closest<HTMLButtonElement>('.tile');
-    if (!tile || tile.disabled || e.pointerType === 'mouse') return;
+    // Every press starts anew, a mouse press after a long touch, too: its click must count.
     longPressed = false;
     window.clearTimeout(pressTimer);
+    const tile = (e.target as HTMLElement).closest<HTMLButtonElement>('.tile');
+    if (!tile || tile.disabled || e.pointerType === 'mouse') return;
     pressTimer = window.setTimeout(() => {
       longPressed = true;
       onTile(Number(tile.dataset.cell), true);

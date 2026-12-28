@@ -241,9 +241,18 @@ export function startApp({ root, platform, save, audio, turn, now }: AppDeps) {
     applySettings();
     const same = JSON.stringify(data()) === leftAt;
     if (play && !play.done) {
-      const { mode } = play;
+      const { mode, history, seals, marks } = play;
       closeLayer();
-      if (!same) return startPlay(mode);
+      if (!same) {
+        startPlay(mode);
+        // The other tab changed something else (sound, coins): this board can still be undone.
+        const kept = [...seals].every((c) => play!.seals.has(c)) && [...marks].every((c) => play!.marks.has(c));
+        if (kept && seals.size === play.seals.size && marks.size === play.marks.size) {
+          play.history = history;
+          refreshPlay();
+        }
+        return;
+      }
       if (play.started) platform.gameplayStart();
       waitForHelp();
     } else if (play || !same) showHome();
@@ -956,6 +965,8 @@ export function startApp({ root, platform, save, audio, turn, now }: AppDeps) {
     if (!play || play.done || play.busy || !play.seals.has(from)) return;
     if (play.puzzle.zones[from] !== play.puzzle.zones[to]) {
       play.say = { ...say('ownColor', 'bad'), hand: play.say?.hand };
+      // The sentence of a hint is gone, so asking again brings it back (it is paid for).
+      play.hintShown = false;
       audio.play('clash');
       refreshPlay();
       return;
