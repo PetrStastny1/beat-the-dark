@@ -1,6 +1,6 @@
 # Beat the Dark — Coolmath Games submission (public form, no sign-in)
 
-**Not submitted yet.** Needs Petr's yes to this exact submission.
+**Not submitted yet.** Third outside review on 28. 12. 2026: ready to send. Needs Petr's yes to this exact submission (build of commit 3bb1af2).
 
 Page: https://www.coolmathgames.com/submit-a-game (Google Form). They buy a non-exclusive licence; no fee is published. Build: `npm run build:coolmath`.
 
@@ -28,6 +28,6 @@ Mouse or touch: click a tile to place, move or remove a stone; right-click or lo
 
 - 132 levels in 13 chambers and a new daily puzzle, all checked by a solver.
 - No ads, no external links, no in-app purchases, no text entry and no analytics. Progress is saved only in the player's browser.
-- About 60 kB compressed; it scales to any frame size (tested from 800x450, phones in portrait too).
+- Under 70 kB compressed; it scales to any frame size (tested from 800x450, phones in portrait too).
 - The rights are mine and I am offering a non-exclusive license. I also plan to release the game on CrazyGames in 2027.
 - I am happy to make changes for your site.
