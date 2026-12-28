@@ -5,7 +5,6 @@ import { type Place, type Wrong, closedTiles, explainNext, explainWrong, touchin
 import { LESSON_SCRIPTS } from '../game/logic/lessons.ts';
 import {
   HINT_PRICE,
-  REWARD,
   VAULT_AFTER,
   buyHint,
   chargeSlips,
@@ -33,7 +32,7 @@ import { type Puzzle, elementsOf, evaluate, rightCells, usesLight } from '../gam
 import type { Audio } from '../game/feedback/audio.ts';
 import type { SaveData, SaveHandle } from '../game/storage/save.ts';
 import { campaign, dailyPools } from '../content/levels.ts';
-import { type TextKey, chamberName, detectLanguage, relicName, setLanguage, t } from '../i18n/index.ts';
+import { type TextKey, chamberName, detectLanguage, language, relicName, setLanguage, t } from '../i18n/index.ts';
 import { ENGLISH_ONLY } from '../platform/index.ts';
 import type { PlatformAdapter } from '../platform/types.ts';
 import { type Board, RIM, createBoard } from './board.ts';
@@ -42,6 +41,10 @@ import { elementArt, rulePicture } from './pictures.ts';
 
 const ALL_RELICS = [...CHAMBERS.map((c) => c.relic), ...STREAK_RELICS.map((s) => s.relic)];
 const IDLE_MS = 5000;
+/** A second tap on the same tile this soon is a double click, not a change of mind. */
+const DOUBLE_TAP_MS = 350;
+/** Without hints and coins, a free hint comes after this long on a level. */
+const FREE_HINT_MS = 120_000;
 /** How long a wrong stone stays in a lesson, so the player sees what it does. */
 const LESSON_LOOK_MS = 2300;
 /** A player who does nothing gets the hand (lessons) or a reminder of the hint button (first chamber). */
@@ -84,6 +87,10 @@ interface Play {
   trapped: boolean;
   /** A lesson is showing what a wrong stone does; taps wait. */
   busy: boolean;
+  /** The last stone put down, to ignore the second half of a double click. */
+  put: { cell: number; at: number };
+  /** When the wait for the next free hint started. */
+  waitingSince: number;
 }
 
 export interface AppDeps {
@@ -468,7 +475,7 @@ export function startApp({ root, platform, save, audio, now }: AppDeps) {
     let saved = lessonNo ? undefined : data().boards[boardKey(mode)];
     // A board saved on another version of this level can break the rules; it starts over.
     if (saved && evaluate(puzzle, new Set(saved.seals.filter((c) => puzzle.zones[c] >= 0))).clashing.size) saved = undefined;
-    const board = createBoard(puzzle, (cell, alt) => onTile(cell, alt));
+    const board = createBoard(puzzle, onTile, onDrag);
     play = {
       mode,
       puzzle,
@@ -486,17 +493,20 @@ export function startApp({ root, platform, save, audio, now }: AppDeps) {
       hintShown: false,
       trapped: false,
       busy: false,
+      put: { cell: -1, at: 0 },
+      waitingSince: now(),
     };
     const isDaily = mode.kind === 'daily';
     const chamber = mode.kind === 'level' ? CHAMBERS[mode.ref.chamber] : null;
     const title = lessonNo ? t('learnTitle') : isDaily ? t('daily') : esc(chamberName(chamber!.id));
-    const sub = lessonNo ? t('learnStep', { n: lessonNo, total: LESSONS }) : mode.kind === 'level' ? t('levelOf', { n: mode.ref.level + 1, total: levelCount(mode.ref.chamber) }) : mode.date;
+    const sub = lessonNo ? t('learnStep', { n: lessonNo, total: LESSONS }) : mode.kind === 'level' ? t('levelOf', { n: mode.ref.level + 1, total: levelCount(mode.ref.chamber) }) : dayName(mode.date);
     const p = progress();
-    screen.className = `screen play ${isDaily ? 'is-daily' : ''} ${lessonNo ? 'lesson' : ''}`;
+    // The first chamber stays bare: no crosses, coins, flames or relics to wonder about yet.
+    const firstRoom = mode.kind === 'level' && mode.ref.chamber === 0;
+    screen.className = `screen play ${isDaily ? 'is-daily' : ''} ${lessonNo ? 'lesson' : ''} ${firstRoom ? 'first-room' : ''}`;
     screen.innerHTML = `
       <aside class="side side-left">
         <section class="panel"><h3>${t('rulesTitle')}</h3>${rulesHtml(puzzle)}</section>
-        ${mode.kind === 'level' ? `<section class="panel" data-chamber-progress>${chamberProgress(mode.ref)}</section>` : ''}
       </aside>
       <section class="main">
         <header class="bar">
@@ -519,11 +529,11 @@ export function startApp({ root, platform, save, audio, now }: AppDeps) {
       <aside class="side side-right">
         <section class="panel"><div class="tools" data-tools-desk></div>
           <p class="kbd">${icon('keyboard')} ${t('keys')}</p></section>
-        ${chamber ? `<section class="panel relic-panel"><p class="eyebrow">${t('relics')}</p><div class="relic-row"><span class="relic-ico ${p.relics.includes(chamber.relic) ? 'owned' : ''}">${icon(chamber.relic)}</span><strong>${esc(relicName(chamber.relic))}</strong></div></section>` : ''}
+        ${chamber && !firstRoom ? `<section class="panel relic-panel"><p class="eyebrow">${t('relics')}</p><div class="relic-row"><span class="relic-ico ${p.relics.includes(chamber.relic) ? 'owned' : ''}">${icon(chamber.relic)}</span><strong>${esc(relicName(chamber.relic))}</strong></div></section>` : ''}
       </aside>`;
     const toolsHtml = `
       <button class="tool" data-act="undo">${icon('undo-2')}<span>${t('undo')}</span></button>
-      <button class="tool" data-tool="mark" aria-pressed="false">${icon('x')}<span>${t('mark')}</span></button>
+      ${firstRoom ? '' : `<button class="tool" data-tool="mark" aria-pressed="false">${icon('x')}<span>${t('mark')}</span></button>`}
       <button class="tool" data-act="rules">${icon('circle-question-mark')}<span>${t('rules')}</span></button>
       <button class="tool" data-act="hint">${icon('lightbulb')}<span>${t('hint')}</span><em class="badge" data-hints></em></button>`;
     screen.querySelector('[data-tools-phone]')!.innerHTML = toolsHtml;
@@ -538,6 +548,8 @@ export function startApp({ root, platform, save, audio, now }: AppDeps) {
       b.addEventListener('click', () => {
         if (!play) return;
         play.tool = play.tool === 'mark' ? 'seal' : 'mark';
+        play.say = null;
+        play.hintShown = false;
         audio.play('tap');
         refreshPlay();
       }),
@@ -557,11 +569,6 @@ export function startApp({ root, platform, save, audio, now }: AppDeps) {
         audio.play('ignite');
       }),
     );
-  }
-
-  function chamberProgress(ref: LevelRef): string {
-    const n = chamberSolvedCount(progress(), ref.chamber);
-    return `<p class="eyebrow">${t('chamberProgress', { n, total: levelCount(ref.chamber) })}</p><div class="descent">${descent(ref)}</div>`;
   }
 
   function descent(ref: LevelRef): string {
@@ -632,8 +639,18 @@ export function startApp({ root, platform, save, audio, now }: AppDeps) {
   // ---------------------------------------------------------------- coach
   const say = (key: TextKey, tone: Say['tone'] = 'say', more: Partial<Say> = {}, vars: Record<string, number> = {}): Say => ({ text: t(key, vars), tone, ...more });
 
-  /** The line for a stone that spoils something the player can see. */
-  function sayWrong(w: Wrong): Say {
+  /**
+   * The line for a stone that spoils something the player can see. `fix` says what to do
+   * about it: put it elsewhere, or (when a hint points at the stone) take it away.
+   */
+  function sayWrong(w: Wrong, fix: 'fixMove' | 'fixTake' = 'fixMove'): Say {
+    const line = wrongLine(w, fix);
+    const last = (w.reason === 'full' && fix === 'fixMove') || (w.reason === 'number' && fix === 'fixMove');
+    return last ? line : { ...line, text: `${line.text} ${t(fix)}` };
+  }
+
+  function wrongLine(w: Wrong, fix: 'fixMove' | 'fixTake'): Say {
+    if (w.reason === 'full' && fix === 'fixTake') return say('wrongLater', 'bad', { spot: w.tiles });
     if (w.reason === 'dark') return say('wrongDark', 'bad', { spot: w.tiles });
     if (w.reason === 'number') return say('wrongNumber', 'bad', { torch: w.torch }, { n: play!.puzzle.torches[w.torch!].reach ?? 0 });
     if (w.reason === 'full') return say('wrongFull', 'bad', { spot: w.tiles });
@@ -652,7 +669,7 @@ export function startApp({ root, platform, save, audio, now }: AppDeps) {
     }
     if (puzzle.rules === 'zones') return say('whyAny', 'say', { ...more, spot: color });
     if (next.reason === 'only') return say('whyOnly', 'say', { ...more, spot: color });
-    return say(next.reason === 'shadow' ? 'whyShadow' : 'whyRoom', 'say', { ...more, spot: color, cross: color.filter((c) => c !== next.cell && !seals.has(c)) });
+    return say(next.numbers ? 'whyNumbers' : next.reason === 'shadow' ? 'whyShadow' : 'whyRoom', 'say', { ...more, spot: color, cross: color.filter((c) => c !== next.cell && !seals.has(c)) });
   }
 
   /** What a lesson says at its current step. */
@@ -769,6 +786,7 @@ export function startApp({ root, platform, save, audio, now }: AppDeps) {
   function coachLine(): Say {
     const { say: said, puzzle, seals, mode } = play!;
     if (said) return said;
+    if (play!.tool === 'mark') return say('crossOn');
     const wrong = visibleWrong(puzzle, seals);
     // Past the first chamber a colour without tiles is for the player to notice.
     if (wrong && (wrong.reason !== 'full' || (mode.kind === 'level' && mode.ref.chamber === 0))) return sayWrong(wrong);
@@ -851,9 +869,23 @@ export function startApp({ root, platform, save, audio, now }: AppDeps) {
     platform.gameplayStart();
   }
 
+  /** A stone dragged onto another tile: the same as a tap there, as long as it stays on its colour. */
+  function onDrag(from: number, to: number) {
+    if (!play || play.done || play.busy || !play.seals.has(from)) return;
+    if (play.puzzle.zones[from] !== play.puzzle.zones[to]) {
+      play.say = { ...say('ownColor', 'bad'), hand: play.say?.hand };
+      audio.play('clash');
+      refreshPlay();
+      return;
+    }
+    play.tool = 'seal';
+    onTile(to, false);
+  }
+
   function onTile(cell: number, alt: boolean) {
     if (!play || play.done) return;
     beginGameplay();
+    if (!alt && play.put.cell === cell && now() - play.put.at < DOUBLE_TAP_MS) return;
     if (lessonOf(play.mode)) return lessonTap(cell);
     const { puzzle } = play;
     const markMode = alt || play.tool === 'mark';
@@ -888,6 +920,7 @@ export function startApp({ root, platform, save, audio, now }: AppDeps) {
     const ev = refreshPlay(placed ? cell : undefined);
     const shadow = !!ev && faults(ev) > before;
     if (placed) {
+      play.put = { cell, at: now() };
       audio.play(shadow ? 'clash' : 'seal');
       if (!shadow) navigator.vibrate?.(12);
     }
@@ -902,6 +935,7 @@ export function startApp({ root, platform, save, audio, now }: AppDeps) {
     if (!play) return;
     play.say = null;
     play.hintShown = false;
+    play.put = { cell: -1, at: 0 };
     screen.querySelectorAll('[data-act=hint]').forEach((b) => b.classList.remove('call'));
   }
 
@@ -951,19 +985,25 @@ export function startApp({ root, platform, save, audio, now }: AppDeps) {
     if (wrong === undefined && !next) return;
     if (!(mode.kind === 'level' && mode.ref.chamber === 0)) {
       const spent = spendHint(progress());
-      if (!spent) return showHintSheet();
-      setProgress(spent);
+      if (spent) setProgress(spent);
+      else if (freeHintIn() > 0) return showHintSheet();
+      else play.waitingSince = now();
     }
     beginGameplay();
     moved();
     play.hinted = true;
     play.hintShown = true;
-    play.say = next ? sayNext(next) : { ...sayWrong(explainWrong(puzzle, seals, wrong)), hand: wrong };
+    // The hand wants a stone, not a cross.
+    play.tool = 'seal';
+    play.say = next ? sayNext(next) : { ...sayWrong(explainWrong(puzzle, seals, wrong), 'fixTake'), hand: wrong };
     audio.play('hint');
     refreshPlay();
     play.board.flash(next ? next.cell : wrong, next ? 'hint' : 'remove');
     persistBoard();
   }
+
+  /** Time left to a free hint; never for a player who can buy one. */
+  const freeHintIn = () => (progress().coins >= HINT_PRICE ? Infinity : Math.max(0, FREE_HINT_MS - (now() - play!.waitingSince)));
 
   function showHintSheet() {
     const canBuy = progress().coins >= HINT_PRICE;
@@ -975,7 +1015,7 @@ export function startApp({ root, platform, save, audio, now }: AppDeps) {
     layer.className = 'layer open';
     layer.innerHTML = `<div class="sheet small center" role="dialog" aria-modal="true" aria-label="${t('noHintsTitle')}">
       <span class="sheet-ico">${icon('lightbulb')}</span>
-      <h2>${t('noHintsTitle')}</h2><p>${t(ads ? 'noHintsBodyAds' : 'noHintsBody')}</p>
+      <h2>${t('noHintsTitle')}</h2><p>${canBuy ? t(ads ? 'noHintsBodyAds' : 'noHintsBody') : `${t('needCoins', { price: HINT_PRICE, coins: progress().coins })} ${t('freeHint', { time: formatCountdown(freeHintIn()).slice(3) })}`}</p>
       <button class="btn-primary" data-act="buy" ${canBuy ? '' : 'disabled'}>${icon('coins')}${t('buyHint', { price: HINT_PRICE })}</button>
       ${ads ? `<button class="btn-ghost" data-act="ad">${icon('film')}${t('watchAd')}</button>` : ''}
       <button class="btn-ghost" data-act="close">${t('notNow')}</button></div>`;
@@ -1045,8 +1085,6 @@ export function startApp({ root, platform, save, audio, now }: AppDeps) {
     const flames = flamesFor(current.slips.count, current.hinted);
     const { progress: p, reward } = completeLevel(progress(), ref, flames);
     setProgress(p);
-    const panel = screen.querySelector<HTMLElement>('[data-chamber-progress]');
-    if (panel) panel.innerHTML = chamberProgress(ref);
     const mini = screen.querySelector<HTMLElement>('[data-descent-mini]');
     if (mini) mini.innerHTML = descent(ref);
     const lesson = lessonOf(current.mode);
@@ -1095,7 +1133,7 @@ export function startApp({ root, platform, save, audio, now }: AppDeps) {
     const relicBlock = r.relic
       ? `<div class="relic-reveal"><div class="rays"></div><span class="relic-ico big owned">${icon(r.relic)}</span></div>
          <p class="eyebrow">${chamberDone ? t('chamberOpened') : t('relicFound')}</p><h2>${esc(relicName(r.relic))}</h2>
-         ${chamberDone ? `<p class="bonus">${t('relicBonus', { coins: REWARD.chamber, hints: r.hints })}</p>` : ''}`
+         ${chamberDone ? `<p class="bonus">${t('relicBonus', { hints: r.hints })}</p>` : ''}`
       : `<div class="burst-wrap"><div class="rays"></div><div class="seal-burst">${icon('sun', 'ic burst')}</div></div><h2>${r.daily !== null ? t('dailyDone') : t('solvedTitle')}</h2>`;
     layer.innerHTML = `<div class="doors" aria-hidden="true"><i class="door-l"></i><i class="door-r"></i><i class="door-light"></i></div>
       <div class="sheet solved center" role="dialog" aria-modal="true">
@@ -1293,6 +1331,11 @@ export function startApp({ root, platform, save, audio, now }: AppDeps) {
   // A new player lands straight in the first level; everyone else on the home screen.
   if (!data().onboarded) startLevel({ chamber: 0, level: 0 });
   else showHome();
+}
+
+/** "December 28" for a UTC date key. */
+function dayName(date: string): string {
+  return new Intl.DateTimeFormat(language() === 'cs' ? 'cs-CZ' : 'en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`));
 }
 
 /** Lesson number (from 1) of the drawn lessons that open the first chamber, else 0. */

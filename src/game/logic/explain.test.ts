@@ -36,7 +36,7 @@ test('what a hint says is true on the board', () => {
       if (reason === 'shadow')
         for (const c of color) {
           const ev = evaluate(p, new Set([...stones, c]));
-          assert.ok(touchingStone(p, stones, c) !== null || ev.doomed.size > 0 || ev.torchState.includes('under'), `${where}: ${c}`);
+          assert.ok(touchingStone(p, stones, c) !== null || ev.doomed.size > 0 || (step.numbers && ev.torchState.includes('under')), `${where}: ${c}`);
         }
       stones.add(cell);
     }

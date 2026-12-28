@@ -22,14 +22,14 @@
 
   /* Zone stones: distinct in hue and lightness, saturated enough to tell apart at phone size
      (first-minute test 18. 12.: muddy zones were not read as zones). One green only (1); 5 is neutral ash. */
-  --zone-0: #b8904f;
-  --zone-1: #5e9a4c;
-  --zone-2: #8b62b0;
-  --zone-3: #c0624a;
-  --zone-4: #4b78b8;
-  --zone-5: #a09a8e;
-  --zone-6: #3a9cae;
-  --zone-7: #b8688f;
+  --zone-0: #d3a03a;
+  --zone-1: #62ad4b;
+  --zone-2: #9766c6;
+  --zone-3: #d9684a;
+  --zone-4: #4d84d6;
+  --zone-5: #b5aea2;
+  --zone-6: #33adc0;
+  --zone-7: #d670a0;
   --zone-edge: #050403;
   --goal-ok: #9fd59a;
   --dark-tile: #0f0c0a;

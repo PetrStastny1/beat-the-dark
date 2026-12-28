@@ -21,7 +21,7 @@ export async function playLessons(page: Page) {
     await expect(page.locator('.bar .mid span')).toHaveText(`${l + 1} of 5`);
     if (l === 2) {
       await page.locator('.tile[data-cell="0"]').click();
-      await expect(page.locator('.coach')).toContainText('Move it to the end');
+      await expect(page.locator('.coach')).toContainText('last tile');
     }
     await solve(page, 0, l);
   }

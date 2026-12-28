@@ -16,6 +16,8 @@ export interface Place {
   reason: PlaceReason;
   /** The torch the reason speaks about (reason 'number'). */
   torch?: number;
+  /** Reason 'shadow': some of the other tiles fail a torch number, not the light. */
+  numbers?: boolean;
 }
 
 /**
@@ -113,6 +115,7 @@ export function explainNext(p: Puzzle, stones: ReadonlySet<number>): Place | nul
   for (const cells of open.values()) if (cells.length === 1) return { cell: cells[0], reason: 'only' };
   // Cross out every tile whose stone would spoil something at once, then look again.
   let reason: PlaceReason = light ? 'shadow' : 'room';
+  const byNumber = new Set<number>();
   const left = new Map([...open].map(([z, cells]) => [z, [...cells]]));
   for (let round = 0; round < p.n * p.n; round++) {
     let changed = false;
@@ -121,7 +124,11 @@ export function explainNext(p: Puzzle, stones: ReadonlySet<number>): Place | nul
         const next = new Set([...stones, c]);
         if (light && round === 0) {
           const ev = evaluate(p, next);
-          if (ev.doomed.size || ev.torchState.includes('under')) return false;
+          if (ev.doomed.size) return false;
+          if (ev.torchState.includes('under')) {
+            byNumber.add(z);
+            return false;
+          }
         }
         // A colour that would lose its last possible tile.
         if (round > 0) for (const [other, rest] of left) if (other !== z && rest.every((o) => near(p.n, o, c))) return false;
@@ -132,7 +139,7 @@ export function explainNext(p: Puzzle, stones: ReadonlySet<number>): Place | nul
         changed = true;
       }
     }
-    for (const cells of left.values()) if (cells.length === 1) return { cell: cells[0], reason };
+    for (const [z, cells] of left) if (cells.length === 1) return { cell: cells[0], reason, ...(reason === 'shadow' && byNumber.has(z) ? { numbers: true } : {}) };
     reason = 'room';
     if (!changed && round > 0) break;
   }

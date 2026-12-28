@@ -70,7 +70,7 @@ export function boardFitsCells(n: number, maxWidth: number, maxHeight: number): 
 const FIXTURE_CLASS: Record<FixtureKind, string> = { '/': 'mirror mirror-up', '\\': 'mirror mirror-down', pillar: 'pillar', prism: 'prism' };
 const FIXTURE_LABEL: Record<FixtureKind, 'a11yMirror' | 'a11yPillar' | 'a11yPrism'> = { '/': 'a11yMirror', '\\': 'a11yMirror', pillar: 'a11yPillar', prism: 'a11yPrism' };
 
-export function createBoard(puzzle: Puzzle, onTile: (cell: number, alt: boolean) => void): Board {
+export function createBoard(puzzle: Puzzle, onTile: (cell: number, alt: boolean) => void, onDrag: (from: number, to: number) => void = () => undefined): Board {
   const { n, zones, torches, fixtures, altars } = puzzle;
   const col = (c: number) => c % n;
   const root = document.createElement('div');
@@ -173,6 +173,49 @@ export function createBoard(puzzle: Puzzle, onTile: (cell: number, alt: boolean)
     e.preventDefault();
     if (!tile || tile.disabled || longPressed) return;
     onTile(Number(tile.dataset.cell), true);
+  });
+
+  // A stone can be dragged, too: it follows the pointer and lands on the tile under it.
+  let drag: { from: number; x: number; y: number; medal: HTMLElement; moved: boolean } | null = null;
+  const endDrag = () => {
+    if (!drag) return;
+    drag.medal.style.transform = '';
+    tiles[drag.from].classList.remove('dragging');
+    drag = null;
+  };
+  tilesEl.addEventListener('pointerdown', (e) => {
+    const tile = (e.target as HTMLElement).closest<HTMLButtonElement>('.tile.seal');
+    const medal = tile?.querySelector<HTMLElement>('.medal');
+    if (tile && medal && e.button === 0) drag = { from: Number(tile.dataset.cell), x: e.clientX, y: e.clientY, medal, moved: false };
+  });
+  const onMove = (e: PointerEvent) => {
+    if (!drag) return;
+    const [dx, dy] = [e.clientX - drag.x, e.clientY - drag.y];
+    if (!drag.moved && Math.hypot(dx, dy) < 8) return;
+    drag.moved = true;
+    window.clearTimeout(pressTimer);
+    tiles[drag.from].classList.add('dragging');
+    drag.medal.style.transform = `translate(${dx}px, ${dy}px) scale(1.06)`;
+  };
+  const onUp = (e: PointerEvent) => {
+    const done = drag;
+    endDrag();
+    if (!done?.moved) return;
+    const under = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLButtonElement>('.tile');
+    if (under && tilesEl.contains(under) && !under.disabled && Number(under.dataset.cell) !== done.from) onDrag(done.from, Number(under.dataset.cell));
+  };
+  tilesEl.addEventListener('pointerdown', () => {
+    // The pointer may leave the board, so the rest of the drag is watched on the window.
+    window.addEventListener('pointermove', onMove);
+    const stop = (e: PointerEvent) => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', stop);
+      window.removeEventListener('pointercancel', stop);
+      if (e.type === 'pointerup') onUp(e);
+      else endDrag();
+    };
+    window.addEventListener('pointerup', stop);
+    window.addEventListener('pointercancel', stop);
   });
 
   // Beams: static geometry per torch, split into straight runs; only visible lengths change.
@@ -323,7 +366,7 @@ export function createBoard(puzzle: Puzzle, onTile: (cell: number, alt: boolean)
         tile.classList.toggle('zone-done', ev.sealedZones.has(zones[c]));
         if (altarSet.has(c)) tile.dataset.beams = String(Math.min(2, ev.light[c]));
         if (seal !== wasSeal || !prevSeals)
-          tile.innerHTML = `${seal ? '<span class="medal"><i></i></span>' : ''}${altarSet.has(c) ? '<span class="altar-mark"></span>' : ''}<span class="ember"></span>`;
+          tile.innerHTML = `${seal ? '<span class="medal"><i></i></span>' : ''}${altarSet.has(c) ? '<span class="altar-mark"></span>' : ''}<span class="ember"></span><span class="cross"></span>`;
         if (seal && !wasSeal && changed === c) {
           tile.classList.remove('thud');
           void tile.offsetWidth;

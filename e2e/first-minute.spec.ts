@@ -37,7 +37,7 @@ test('lesson 1 keeps one stone per color: a tap elsewhere on the color moves it'
 test('lesson 2 answers only under the hand, then crosses out the neighbours and explains a refusal', async ({ page }) => {
   await page.goto('./');
   await solve(page, 0, 0);
-  await expect(page.locator(coach)).toContainText('must never touch');
+  await expect(page.locator(coach)).toContainText("can't touch");
   await page.locator(tile(15)).click();
   await expect(page.locator(coach)).toContainText('where the hand points');
   await expect(page.locator('.tile.seal')).toHaveCount(0);
@@ -52,14 +52,14 @@ test('lesson 2 answers only under the hand, then crosses out the neighbours and 
 test('a wrong stone in a lesson shows the dark it makes and goes back by itself', async ({ page }) => {
   await page.goto('./');
   await solve(page, 0, 0);
-  await expect(page.locator(coach)).toContainText('must never touch');
+  await expect(page.locator(coach)).toContainText("can't touch");
   await solve(page, 0, 1);
   await expect(page.locator(coach)).toContainText('Torches give light');
   // The mistake on purpose: the two tiles behind the stone go dark, then the hand moves on.
   await page.locator(tile(0)).click();
   await expect(page.locator('.tile.dark')).toHaveCount(2);
   await expect(page.locator(coach)).toContainText('blocked the light');
-  await expect(page.locator(coach)).toContainText('Move it to the end');
+  await expect(page.locator(coach)).toContainText('last tile');
   await page.locator(tile(2)).click();
   await expect(page.locator('.tile.dark')).toHaveCount(0);
   // The player's own mistake on the other color.
@@ -70,10 +70,33 @@ test('a wrong stone in a lesson shows the dark it makes and goes back by itself'
   await expect(page.locator('.bar .mid span')).toHaveText('4 of 5');
 });
 
+test('a stone can be dragged along its color; a double click does not take it back', async ({ page }) => {
+  await page.goto('./');
+  await solve(page, 0, 0);
+  await expect(page.locator(coach)).toContainText("can't touch");
+  await solve(page, 0, 1);
+  await expect(page.locator(coach)).toContainText('Torches give light');
+  await page.locator(tile(0)).click();
+  await expect(page.locator(coach)).toContainText('last tile');
+  const [from, to] = [(await page.locator(tile(0)).boundingBox())!, (await page.locator(tile(2)).boundingBox())!];
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 5 });
+  await page.mouse.up();
+  await expect(page.locator(tile(2))).toHaveClass(/seal/);
+  await expect(page.locator('.tile.dark')).toHaveCount(0);
+  await seedSave(page, afterLessons());
+  await page.goto('./');
+  await page.locator('[data-act=continue]').click();
+  const first = levels[0].levels[5].seals[1];
+  await page.locator(tile(first)).dblclick();
+  await expect(page.locator(tile(first))).toHaveClass(/seal/);
+});
+
 test('a player who does nothing in a lesson gets the hand and the reason', async ({ page }) => {
   await page.goto('./');
   await solve(page, 0, 0);
-  await expect(page.locator(coach)).toContainText('must never touch');
+  await expect(page.locator(coach)).toContainText("can't touch");
   await page.locator(tile(1)).click();
   await expect(page.locator('.board.teaching')).toHaveCount(0);
   await expect(page.locator('.board.teaching')).toHaveCount(1, { timeout: 9000 });
@@ -115,11 +138,14 @@ test('a wrong seal the board does not reveal still costs a flame when it is take
   await tile.click();
   await expect(tile).toHaveClass(/seal/);
   await expect(page.locator('.flames-chip .fl.on')).toHaveCount(3);
+  await page.waitForTimeout(400);
   await tile.click();
   await expect(page.locator('.flames-chip .fl.on')).toHaveCount(2);
   // Trial and error keeps costing: no floor at one flame.
   for (let k = 0; k < 3; k++) {
     await tile.click();
+    // A second tap right away counts as a double click and is ignored.
+    await page.waitForTimeout(400);
     await tile.click();
   }
   await expect(page.locator('.flames-chip .fl.on')).toHaveCount(0);

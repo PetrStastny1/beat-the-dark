@@ -42,7 +42,7 @@ test('a new player cannot open the daily treasure before the first chamber', asy
   const card = page.locator('.daily-card');
   await expect(card).toHaveClass(/locked/);
   await expect(card).toBeDisabled();
-  await expect(card).toContainText(/Opens after the Antechamber/);
+  await expect(card).toContainText(/Opens after the First Room/);
   await page.locator('[data-act=continue]').click();
   await expect(page.locator('.screen.play')).toBeVisible();
   await expectNoErrors(errors);
@@ -101,7 +101,7 @@ test('completing a chamber reveals its relic and continues to the next chamber',
   await page.locator('[data-act=continue]').click();
   await solve(page, 0, 9);
   await expect(page.locator('.relic-reveal')).toBeVisible();
-  await expect(page.locator('.sheet.solved')).toContainText('Ember amphora');
+  await expect(page.locator('.sheet.solved')).toContainText('Fire Jar');
   await page.locator('[data-act=next]').click();
   await expect(page.locator('.bar .mid strong')).toContainText('Hall of Mirrors');
 });
@@ -173,15 +173,54 @@ test('a rewarded hint lands on the board it was asked on, or stays banked after 
   await expectNoErrors(errors);
 });
 
-test('desktop: the chamber progress panel counts the level just solved', async ({ page }, info) => {
+test('desktop: the rules panel fits the screen in the fullest chamber', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop', 'the side panel is desktop only');
+  const last = levels.length - 2;
+  await seedSave(page, saveWith(levels.map((_, i) => i).filter((i) => i < last)));
+  for (const [w, h] of [[1280, 720], [1366, 650], [1024, 768]]) {
+    await page.setViewportSize({ width: w, height: h });
+    for (const chamber of [last, 8]) {
+      await page.goto('./');
+      await page.locator('[data-act=chambers]').click();
+      await page.locator(`.chamber[data-chamber="${chamber}"]`).click();
+      await page.locator('[data-level="0"]').click();
+      const box = (await page.locator('.side-left .panel').boundingBox())!;
+      expect(box.y, `${w}x${h} chamber ${chamber}`).toBeGreaterThanOrEqual(0);
+      expect(box.y + box.height, `${w}x${h} chamber ${chamber}`).toBeLessThanOrEqual(h);
+    }
+  }
+});
+
+test('the Cross tool says it is on and draws a cross; a hint turns it off', async ({ page }) => {
   await seedSave(page, saveWith([0]));
   await page.goto('./');
   await page.locator('[data-act=continue]').click();
-  await expect(page.locator('[data-chamber-progress] .eyebrow')).toContainText('0/10');
-  await solve(page, 1, 0);
-  await expect(page.locator('[data-chamber-progress] .eyebrow')).toContainText('1/10');
-  await expect(page.locator('[data-chamber-progress] .descent i').first()).toHaveClass(/gold/);
+  await page.locator('.tool[data-tool=mark]:visible').click();
+  await expect(page.locator('.coach')).toContainText('Cross is on');
+  const free = levels[1].levels[0].zones.findIndex((_, c) => !levels[1].levels[0].seals.includes(c));
+  await page.locator(`.tile[data-cell="${free}"]`).click();
+  await expect(page.locator(`.tile[data-cell="${free}"] .cross`)).toHaveCSS('opacity', '1');
+  await expect(page.locator('.tile.seal')).toHaveCount(0);
+  await followHint(page);
+  await expect(page.locator('.tile.seal')).toHaveCount(1);
+  await expect(page.locator('.tool[data-tool=mark]:visible')).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('a player without hints and coins gets a free hint after two minutes', async ({ page }) => {
+  const save = saveWith([0]);
+  await page.clock.install();
+  await seedSave(page, { ...save, progress: { ...save.progress, coins: 10, hints: 0 } });
+  await page.goto('./');
+  await page.locator('[data-act=continue]').click();
+  const hint = page.locator('.tool[data-act=hint]:visible');
+  await hint.click();
+  await expect(page.locator('.sheet')).toContainText('A hint costs 60 coins. You have 10.');
+  await page.locator('.sheet [data-act=close]').click();
+  await page.clock.fastForward(121_000);
+  await hint.click();
+  await expect(page.locator('.board.teaching')).toBeVisible();
+  await hint.click();
+  await expect(page.locator('.sheet')).toHaveCount(0);
 });
 
 test('an altar shows how many of its two beams reach it', async ({ page }) => {
