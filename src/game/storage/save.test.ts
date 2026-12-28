@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { chamberComplete, completeLevel, levelUnlocked } from '../logic/progress.ts';
-import { BACKUP_KEY, layoutKey, newSave, openSave, parseSave, readSave, SAVE_KEY, SAVE_VERSION, type SaveData } from './save.ts';
+import { adviceKey, BACKUP_KEY, newSave, openSave, parseSave, readSave, SAVE_KEY, SAVE_VERSION, type SaveData } from './save.ts';
 
 /**
  * Written by the build at commit 4981457 itself: its openSave/completeLevel/completeDaily/buyHint
@@ -177,12 +177,15 @@ test('two tabs on one save keep what the other one wrote', () => {
   assert.equal(a.get().progress.coins, 25);
 });
 
-test('advice already paid for is kept with its board; a damaged list is dropped', () => {
-  const board = { seals: [4], marks: [], hinted: true, shadows: 0, charged: [], paid: ['', '4', layoutKey([14, 4])] };
+test('advice already paid for is kept with its board; layouts of the previous build and damage are dropped', () => {
+  const board = { seals: [4], marks: [], hinted: true, shadows: 0, charged: [], paid: [adviceKey(14, false), adviceKey(4, true)] };
+  assert.deepEqual(board.paid, ['+14', '-4']);
   const text = (paid: unknown) => JSON.stringify({ ...newSave(), boards: { 'echoes/0': { ...board, paid } } });
   assert.deepEqual(readSave(text(board.paid)), { data: { ...newSave(), boards: { 'echoes/0': board } }, changed: false });
-  assert.equal(layoutKey([14, 4]), '4,14');
-  const damaged = readSave(text(['4', 7]));
+  const older = readSave(text(['', '4,14', '7', '+14', '+64']));
+  assert.equal(older.changed, false);
+  assert.deepEqual(older.data.boards['echoes/0'].paid, ['+14']);
+  const damaged = readSave(text(['+4', 7]));
   assert.equal(damaged.changed, true);
   assert.equal(damaged.data.boards['echoes/0'].paid, undefined);
 });

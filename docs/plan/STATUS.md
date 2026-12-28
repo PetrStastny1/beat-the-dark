@@ -6,7 +6,8 @@
 - Obálky a video pro CrazyGames jsou ze staré podoby (medailony); před odesláním je znovu natočit (`tools/store/`).
 - Nezávislý kritik (nováček, build pro Coolmath): NEODESÍLAT, ~15 % (po opravách odhad 25–30 %). Všechny jeho nálezy opravené: Křížek kreslí křížek, hlásí zapnutí a v první síni není; čáry mezi políčky; panel pravidel se vejde; kámen jde i přetáhnout; „New rule“ v lekci 2; dvojklik; „Tap it to take it away“; nápověda zdarma po 2 minutách bez mincí; zhasnutý plamen; datum slovy; jednodušší názvy; živější barvy. Před odesláním ještě NOVÝ kritik.
 - Posudek od Astry (28. 12., verze 72f8588): NEODESÍLAT, odhad 40 %; blocker, 7 majorů i texty opravené a hlídané testy (`e2e/robust.spec.ts`), viz LOG. Hranice pro odeslání: nový kritik + 2–3 lidé, kteří hru neviděli.
-- Kontroly: lint, typecheck, 58 unit, 97 e2e + 21 přeskočených (velikosti oken se zkouší jen v jednom profilu).
+- Druhý posudek (28. 12., verze af24e28): NEODESÍLAT, odhad 65 %; 3 majory a 2 minory opravené (`e2e/second-review.spec.ts`).
+- Kontroly: lint, typecheck, 61 unit, 108 e2e + 22 přeskočených (velikosti oken se zkouší jen v jednom profilu).
 - Název: **Beat the Dark** (Petr vybral 28. 12. 2026; na itch.io je světelná logická hra LightLock od v0id2). Přejmenovaná hra, texty, repozitář i odkaz.
 - Čeká na Petra: test s 2–3 novými lidmi, pak ano k odeslání.
 

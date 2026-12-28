@@ -30,7 +30,8 @@ import {
 } from '../game/logic/progress.ts';
 import { type Puzzle, elementsOf, evaluate, rightCells, usesLight } from '../game/logic/torchlight.ts';
 import type { Audio } from '../game/feedback/audio.ts';
-import { type SaveData, type SaveHandle, layoutKey } from '../game/storage/save.ts';
+import { type SaveData, type SaveHandle, adviceKey } from '../game/storage/save.ts';
+import type { Turn } from '../game/storage/turn.ts';
 import { campaign, dailyPools } from '../content/levels.ts';
 import { type TextKey, chamberName, detectLanguage, language, relicName, setLanguage, t } from '../i18n/index.ts';
 import { ENGLISH_ONLY } from '../platform/index.ts';
@@ -85,7 +86,7 @@ interface Play {
   say: Say | null;
   /** The hint is on the board right now. */
   hintShown: boolean;
-  /** Stone layouts whose advice was already paid for; asking there again costs nothing. */
+  /** Advice already paid for on this board; the same advice again costs nothing. */
   paid: string[];
   /** The stone put down last, the one "this stone" means. */
   last: number;
@@ -104,6 +105,8 @@ export interface AppDeps {
   platform: PlatformAdapter;
   save: SaveHandle;
   audio: Audio;
+  /** Which of several open tabs plays. */
+  turn: Turn;
   now: () => number;
 }
 
@@ -115,7 +118,7 @@ function formatCountdown(ms: number): string {
   return `${pad(Math.floor(s / 3600))}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}`;
 }
 
-export function startApp({ root, platform, save, audio, now }: AppDeps) {
+export function startApp({ root, platform, save, audio, turn, now }: AppDeps) {
   let play: Play | null = null;
   let clock = 0;
   let helpTimer = 0;
@@ -149,11 +152,13 @@ export function startApp({ root, platform, save, audio, now }: AppDeps) {
     const s = data().settings;
     setLanguage(ENGLISH_ONLY ? 'en' : (s.language ?? detectLanguage(platform.locale(), navigator.languages)));
     document.documentElement.classList.toggle('reduce-motion', reducedMotion());
-    audio.setEnabled(s.sound && !platform.portalMuted() && !adPlaying);
+    audio.setEnabled(s.sound && !platform.portalMuted() && !adPlaying && !away);
     audio.setMusic(s.music);
     document.title = t('title');
   }
   let adPlaying = false;
+  /** Another tab plays; this one waits under a window. */
+  let away = false;
   platform.onPortalMutedChange(applySettings);
 
   /** Large boards only where 8x8 keeps 44 px cells. */
@@ -209,6 +214,42 @@ export function startApp({ root, platform, save, audio, now }: AppDeps) {
     if (focusBack?.isConnected) focusBack.focus({ preventScroll: true });
     focusBack = null;
   }
+
+  // ------------------------------------------------------------ other tabs
+  /** The save as it was when this tab stepped aside. */
+  let leftAt = '';
+
+  function stepAside() {
+    if (away) return;
+    away = true;
+    leftAt = JSON.stringify(data());
+    window.clearTimeout(helpTimer);
+    window.clearTimeout(winTimer);
+    platform.gameplayStop();
+    applySettings();
+    openLayer('', `<div class="sheet small center" role="dialog" aria-modal="true" aria-label="${t('awayTitle')}">
+      <h2>${t('awayTitle')}</h2><p>${t('awayText')}</p>
+      <button class="btn-primary" data-act="takeover">${icon('play')}${t('awayPlay')}</button></div>`, '[data-act=takeover]');
+    layer.querySelector('[data-act=takeover]')!.addEventListener('click', takeTurn);
+  }
+
+  /** This tab plays again: on the same board, or on what the other tab saved meanwhile. */
+  function takeTurn() {
+    turn.take();
+    if (!away) return;
+    away = false;
+    applySettings();
+    const same = JSON.stringify(data()) === leftAt;
+    if (play && !play.done) {
+      const { mode } = play;
+      closeLayer();
+      if (!same) return startPlay(mode);
+      if (play.started) platform.gameplayStart();
+      waitForHelp();
+    } else if (play || !same) showHome();
+    else closeLayer();
+  }
+  turn.onLost(stepAside);
 
   // ----------------------------------------------------------------- home
   function showHome() {
@@ -428,6 +469,8 @@ export function startApp({ root, platform, save, audio, now }: AppDeps) {
 
   // ------------------------------------------------------------- settings
   function showSettings() {
+    // The win sheet is on its way and would close it again.
+    if (play?.done) return;
     const s = data().settings;
     const inPlay = play !== null && !play.done;
     const toggle = (key: string, on: boolean, label: string) =>
@@ -623,6 +666,7 @@ export function startApp({ root, platform, save, audio, now }: AppDeps) {
   }
 
   function showRules(puzzle: Puzzle) {
+    if (play?.done) return;
     platform.gameplayStop();
     // The first chamber shows no flames on the board yet, so its rules do not speak of them.
     const flames = play?.mode.kind === 'level' && play.mode.ref.chamber === 0 ? '' : `<div class="rule-item flames-item"><span class="flames-chip chip">${flameRow(3)}</span><p>${t('flamesHelp')}</p></div>`;
@@ -1015,22 +1059,22 @@ export function startApp({ root, platform, save, audio, now }: AppDeps) {
   /**
    * A hint says why and points the hand; the player makes the move. First a wrong stone,
    * else the easiest next one. In the first chamber hints are free, and so is advice
-   * already paid for: the same stones on the board always give the same hint.
+   * already paid for, whatever else changed on the board since.
    */
   function hint() {
-    if (!play || play.done || lessonOf(play.mode)) return;
+    if (!play || play.done || away || lessonOf(play.mode)) return;
     if (play.hintShown) return play.board.nudge();
     const { puzzle, seals, mode } = play;
     const wrong = wrongStones(puzzle, seals)[0];
     const next = wrong === undefined ? explainNext(puzzle, seals) : null;
     if (wrong === undefined && !next) return;
-    const layout = layoutKey(seals);
-    if (!(mode.kind === 'level' && mode.ref.chamber === 0) && !play.paid.includes(layout)) {
+    const advice = next ? adviceKey(next.cell, false) : adviceKey(wrong, true);
+    if (!(mode.kind === 'level' && mode.ref.chamber === 0) && !play.paid.includes(advice)) {
       const spent = spendHint(progress());
       if (spent) setProgress(spent);
       else if (freeHintIn() > 0) return showHintSheet();
       else play.waitingSince = now();
-      play.paid = [...play.paid, layout].slice(-200);
+      play.paid = [...play.paid, advice].slice(-200);
     }
     beginGameplay();
     moved();
@@ -1053,7 +1097,7 @@ export function startApp({ root, platform, save, audio, now }: AppDeps) {
     const ads = platform.rewardedAdsOffered();
     platform.gameplayStop();
     const resume = () => {
-      if (play?.started && !play.done) platform.gameplayStart();
+      if (!away && play?.started && !play.done) platform.gameplayStart();
     };
     const waiting = () => `${t('needCoins', { price: HINT_PRICE, coins: progress().coins })} ${t('freeHint', { time: formatCountdown(freeHintIn()).slice(3) })}`;
     openLayer('', `<div class="sheet small center" role="dialog" aria-modal="true" aria-label="${t('noHintsTitle')}">
@@ -1327,6 +1371,16 @@ export function startApp({ root, platform, save, audio, now }: AppDeps) {
       if (!(document.activeElement instanceof HTMLButtonElement) || e.key !== ' ' || document.activeElement.classList.contains('tile')) e.preventDefault();
     }
     if (layer.classList.contains('open')) {
+      if (e.key === 'Tab') {
+        // Tab goes round inside the window; inside a portal's iframe it would leave the game.
+        const stops = [...layer.querySelectorAll<HTMLElement>('button:not(:disabled)')].filter((b) => b.offsetParent !== null);
+        const at = stops.indexOf(document.activeElement as HTMLElement);
+        const last = stops.length - 1;
+        if (at < 0 || at === (e.shiftKey ? 0 : last)) {
+          e.preventDefault();
+          stops[e.shiftKey ? last : 0]?.focus({ preventScroll: true });
+        }
+      }
       if (e.key === 'Escape') layer.querySelector<HTMLButtonElement>('[data-act=close]')?.click();
       return;
     }
@@ -1372,6 +1426,7 @@ export function startApp({ root, platform, save, audio, now }: AppDeps) {
     });
   });
   document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) takeTurn();
     if (!play?.started || play.done) return;
     if (document.hidden) platform.gameplayStop();
     else if (!layer.classList.contains('open')) platform.gameplayStart();
@@ -1382,6 +1437,8 @@ export function startApp({ root, platform, save, audio, now }: AppDeps) {
   const boards = Object.fromEntries(Object.entries(data().boards).filter(([key]) => !key.startsWith('daily/') || key.startsWith(today)));
   if (Object.keys(boards).length !== Object.keys(data().boards).length) update({ boards });
 
+  // A tab restored in the background waits until someone looks at it.
+  if (!document.hidden) turn.take();
   applySettings();
   // A new player lands straight in the first level; everyone else on the home screen.
   if (!data().onboarded) startLevel({ chamber: 0, level: 0 });

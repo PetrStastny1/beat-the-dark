@@ -94,7 +94,9 @@ test('the same advice is paid for once, also after a refused tap or a reload', a
   await expect(page.locator(hintsLeft)).toHaveText('2');
 });
 
-test('two open tabs do not take progress from each other', async ({ context }) => {
+test('two open tabs do not take progress from each other even where they cannot talk', async ({ context }) => {
+  // Without a channel both tabs play; with it only one does (second-review.spec.ts).
+  await context.addInitScript(() => Object.defineProperty(window, 'BroadcastChannel', { value: undefined }));
   const a = await context.newPage();
   await a.goto('./');
   await a.evaluate((s) => localStorage.setItem('knot-grid:save', s), JSON.stringify(saveWith([0])));

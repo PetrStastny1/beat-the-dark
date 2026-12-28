@@ -2,6 +2,7 @@ import './styles/tokens.css';
 import './styles/app.css';
 import { createAudio } from './game/feedback/audio.ts';
 import { openSave } from './game/storage/save.ts';
+import { type Channel, openTurn } from './game/storage/turn.ts';
 import { ENGLISH_ONLY, createPlatform } from './platform/index.ts';
 import { startApp } from './ui/app.ts';
 
@@ -31,7 +32,8 @@ async function boot() {
   backdrop.setAttribute('aria-hidden', 'true');
   backdrop.innerHTML = '<i class="pillar l"></i><i class="pillar r"></i><i class="glow"></i>' + '<b></b>'.repeat(14);
   root.append(backdrop);
-  startApp({ root, platform, save: openSave(platform.store), audio: createAudio(), now: () => Date.now() });
+  const turn = openTurn(() => new BroadcastChannel('knot-grid') as Channel, () => Date.now(), Math.random());
+  startApp({ root, platform, save: openSave(platform.store), audio: createAudio(), turn, now: () => Date.now() });
   platform.loadingFinished();
 }
 

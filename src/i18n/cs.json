@@ -173,5 +173,8 @@
   "crossOn": "Křížek je zapnutý. Ťukni na políčko, které chceš škrtnout.",
   "ownColor": "Každý kámen patří na svou barvu.",
   "needCoins": "Nápověda stojí {price} mincí. Máš {coins}.",
-  "freeHint": "Nebo to zkoušej dál: za {time} máš nápovědu zdarma."
+  "freeHint": "Nebo to zkoušej dál: za {time} máš nápovědu zdarma.",
+  "awayTitle": "Otevřeno v jiné kartě",
+  "awayText": "Hra běží v jiné kartě. Hrát jde vždy jen v jedné.",
+  "awayPlay": "Hrát tady"
 }

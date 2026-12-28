@@ -147,6 +147,8 @@ export function createBoard(puzzle: Puzzle, onTile: (cell: number, alt: boolean)
 
   let pressTimer = 0;
   let longPressed = false;
+  /** The browser reports a click at the end of a mouse drag, too; that one is not a tap. */
+  let dragged = false;
   tilesEl.addEventListener('pointerdown', (e) => {
     const tile = (e.target as HTMLElement).closest<HTMLButtonElement>('.tile');
     if (!tile || tile.disabled || e.pointerType === 'mouse') return;
@@ -163,6 +165,10 @@ export function createBoard(puzzle: Puzzle, onTile: (cell: number, alt: boolean)
     if (!tile || tile.disabled) return;
     if (longPressed) {
       longPressed = false;
+      return;
+    }
+    if (dragged) {
+      dragged = false;
       return;
     }
     focusCell(Number(tile.dataset.cell), false);
@@ -186,6 +192,7 @@ export function createBoard(puzzle: Puzzle, onTile: (cell: number, alt: boolean)
   tilesEl.addEventListener('pointerdown', (e) => {
     const tile = (e.target as HTMLElement).closest<HTMLButtonElement>('.tile.seal');
     const medal = tile?.querySelector<HTMLElement>('.medal');
+    dragged = false;
     if (tile && medal && e.button === 0) drag = { from: Number(tile.dataset.cell), x: e.clientX, y: e.clientY, medal, moved: false };
   });
   const onMove = (e: PointerEvent) => {
@@ -201,6 +208,9 @@ export function createBoard(puzzle: Puzzle, onTile: (cell: number, alt: boolean)
     const done = drag;
     endDrag();
     if (!done?.moved) return;
+    dragged = true;
+    // Where no click follows (touch), the next real one must not be swallowed.
+    window.setTimeout(() => (dragged = false), 60);
     // From the grid itself: the dragged stone may still lie under the pointer.
     const box = tilesEl.getBoundingClientRect();
     const [x, y] = [Math.floor(((e.clientX - box.left) / box.width) * n), Math.floor(((e.clientY - box.top) / box.height) * n)];

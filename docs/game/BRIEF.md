@@ -38,7 +38,7 @@ Level 6 is a 4×4 with everything together, 5×5 from level 7, numbers from leve
 - One line above the board: the goal, what went wrong ("This stone leaves a tile dark"), or the reason behind a hint.
 - Tiles next to a stone of another color are crossed out by the game. A tap on one shakes and says "The stones would touch here"; it costs nothing. So two stones never touch and a color never holds two.
 - A dark tile keeps a trace of its color and shows a crossed-out flame.
-- A hint does not play for the player: it points the hand and says why (last free tile, no light can reach it, a number, anywhere else would leave the dark). `explain.ts` finds the easiest true reason; a unit test walks every level and daily puzzle with it. Every reason is proven for each other tile of the color before it is said (test over 402 boards, also in random order). Advice is paid for once per stone layout, so asking again on the same stones is free, also after a refused tap, a reload or a restart; all hints in the first chamber are free.
+- A hint does not play for the player: it points the hand and says why (last free tile, no light can reach it, a number, anywhere else would leave the dark). `explain.ts` finds the easiest true reason; a unit test walks every level and daily puzzle with it. Every reason is proven for each other tile of the color before it is said (test over 402 boards, also in random order). Advice is paid for once per board and target tile, so the same advice again is free whatever else changed: other stones, a refused tap, a reload or a restart; all hints in the first chamber are free.
 - The Rules button and the desktop panel show the three rules as wrong/right pictures plus the elements of the board.
 
 ## Free answers

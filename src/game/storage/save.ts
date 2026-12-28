@@ -23,11 +23,12 @@ export interface BoardState {
   shadows: number;
   /** Wrong seals on the board that were already paid for. */
   charged: number[];
-  /** Stone layouts whose advice was already paid for (see layoutKey); asking there again is free. */
+  /** Advice already paid for on this board (see adviceKey); the same advice again is free. */
   paid?: string[];
 }
 
-export const layoutKey = (seals: Iterable<number>) => [...seals].sort((a, b) => a - b).join(',');
+/** What a hint said: put a stone on this tile, or take the one there away. */
+export const adviceKey = (cell: number, away: boolean) => `${away ? '-' : '+'}${cell}`;
 
 export interface Settings {
   sound: boolean;
@@ -55,7 +56,9 @@ export function newSave(): SaveData {
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isCount = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0;
 const isCellList = (v: unknown): v is number[] => Array.isArray(v) && v.length <= 64 && v.every((c) => Number.isInteger(c) && c >= 0 && c < 64);
-const isLayoutList = (v: unknown): v is string[] => Array.isArray(v) && v.length <= 200 && v.every((k) => typeof k === 'string' && /^[\d,]{0,48}$/.test(k));
+const isTextList = (v: unknown): v is string[] => Array.isArray(v) && v.length <= 200 && v.every((k) => typeof k === 'string');
+/** Commit af24e28 listed stone layouts here ("4,14"); those entries are left out without counting as a loss. */
+const adviceOnly = (list: string[]) => list.filter((k) => /^[+-]([0-9]|[1-5][0-9]|6[0-3])$/.test(k));
 const isDate = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
 
 const isFlames = (v: unknown): v is Flames => v === 0 || v === 1 || v === 2 || v === 3;
@@ -132,14 +135,14 @@ function parseBoards(r: Recovery, v: unknown, version: number): Record<string, B
     if (version === 1 && b.shadows === undefined) out[key] = { seals, marks: b.marks, hinted: b.hinted, shadows: 0, charged: [...seals].sort((a, c) => a - c) };
     else if (isCount(b.shadows)) {
       if (b.charged !== undefined && !isCellList(b.charged)) r.lost = true;
-      if (b.paid !== undefined && !isLayoutList(b.paid)) r.lost = true;
+      if (b.paid !== undefined && !isTextList(b.paid)) r.lost = true;
       out[key] = {
         seals,
         marks: b.marks,
         hinted: b.hinted,
         shadows: b.shadows,
         charged: isCellList(b.charged) ? b.charged.filter((c) => seals.includes(c)) : [],
-        ...(isLayoutList(b.paid) ? { paid: b.paid } : {}),
+        ...(isTextList(b.paid) ? { paid: adviceOnly(b.paid) } : {}),
       };
     } else r.lost = true;
   }

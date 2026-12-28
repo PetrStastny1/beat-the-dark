@@ -173,5 +173,8 @@
   "crossOn": "Cross is on. Tap a tile to cross it out.",
   "ownColor": "Each stone stays on its own color.",
   "needCoins": "A hint costs {price} coins. You have {coins}.",
-  "freeHint": "Or keep trying: a free hint comes in {time}."
+  "freeHint": "Or keep trying: a free hint comes in {time}.",
+  "awayTitle": "Open in another tab",
+  "awayText": "The game is running in another tab. You can play in one at a time.",
+  "awayPlay": "Play here"
 }
