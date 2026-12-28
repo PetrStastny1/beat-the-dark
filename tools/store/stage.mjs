@@ -67,7 +67,7 @@ export async function stageCover(page, layout) {
     halo.className = 'halo';
     const logo = document.createElement('div');
     logo.className = 'logo';
-    logo.innerHTML = '<h1>Lightlock</h1>';
+    logo.innerHTML = '<h1><span>Beat the</span><b>Dark</b></h1>';
     host.append(halo, board, logo);
     document.getElementById('app').append(host);
     document.querySelector('.tile:focus')?.blur();

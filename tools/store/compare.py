@@ -14,9 +14,9 @@ def fit(path, h):
 PAD, GAP, LABEL = 40, 32, 34
 rows = [
     ('Obálky (jediný text je název hry)', [
-        (f'{sub}/covers/lightlock-landscape-1920x1080.png', '1920×1080'),
-        (f'{sub}/covers/lightlock-portrait-800x1200.png', '800×1200'),
-        (f'{sub}/covers/lightlock-square-800x800.png', '800×800')]),
+        (f'{sub}/covers/beat-the-dark-landscape-1920x1080.png', '1920×1080'),
+        (f'{sub}/covers/beat-the-dark-portrait-800x1200.png', '800×1200'),
+        (f'{sub}/covers/beat-the-dark-square-800x800.png', '800×800')]),
     ('Stejná deska ve hře (build z release/v1)', [
         (f'{sub}/screenshots/desktop-cover-level.png', 'desktop 1920×1080 · Gallery of Masks 8'),
         (f'{sub}/screenshots/phone-cover-level.png', 'telefon 390×844'),
@@ -31,7 +31,7 @@ H = 560
 built = []
 for title, items in rows:
     if items is None:
-        smalls = [fit(f'{sub}/covers/lightlock-landscape-1920x1080.png', 135), fit(f'{sub}/covers/lightlock-portrait-800x1200.png', 210), fit(f'{sub}/covers/lightlock-square-800x800.png', 160)]
+        smalls = [fit(f'{sub}/covers/beat-the-dark-landscape-1920x1080.png', 135), fit(f'{sub}/covers/beat-the-dark-portrait-800x1200.png', 210), fit(f'{sub}/covers/beat-the-dark-square-800x800.png', 160)]
         built.append((title, [(s, f'{s.width}×{s.height}') for s in smalls], 210))
         continue
     built.append((title, [(fit(p, H), cap) for p, cap in items], H))
@@ -39,7 +39,7 @@ W = max(PAD * 2 + sum(im.width for im, _ in ims) + GAP * (len(ims) - 1) for _, i
 total = PAD + sum(70 + h + LABEL + GAP for _, _, h in built) + 70
 sheet = Image.new('RGB', (W, total), '#17140f')
 d = ImageDraw.Draw(sheet)
-d.text((PAD, 24), 'Lightlock · obálky vedle snímků hry', fill='#f3ebde', font=font(40, True))
+d.text((PAD, 24), 'Beat the Dark · obálky vedle snímků hry', fill='#f3ebde', font=font(40, True))
 y = 90
 for title, ims, h in built:
     d.text((PAD, y), title, fill='#d9b26a', font=font(26, True))

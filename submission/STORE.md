@@ -1,11 +1,11 @@
-# Lightlock – store texts (CrazyGames, EN)
+# Beat the Dark – store texts (CrazyGames, EN)
 
-Build: `submission/lightlock-crazygames.zip` (from `npm run build:crazygames`, Basic Launch, no ads).
+Build: `submission/beat-the-dark-crazygames.zip` (from `npm run build:crazygames`, Basic Launch, no ads).
 Orientation: both (landscape on desktop, portrait on phones). Do not lock orientation in the form.
 
 ## Title
 
-Lightlock
+Beat the Dark
 
 ## Short description (max ~160 characters)
 
@@ -13,7 +13,7 @@ Put one stone on each color, never let two touch and leave no tile in the dark. 
 
 ## Long description
 
-Lightlock is a calm logic puzzle set in a temple lit only by torches.
+Beat the Dark is a calm logic puzzle set in a temple lit only by torches.
 
 Every board is a mosaic of colors. Put one stone on each color. Stones block the light and never touch, not even at the corners, and no empty tile may stay dark. Watch what each stone does to the light and find the one arrangement that keeps the whole chamber lit. Five tiny lessons show you everything in a minute.
 

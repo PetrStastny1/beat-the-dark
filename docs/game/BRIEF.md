@@ -1,6 +1,6 @@
-# Lightlock – game brief (v1)
+# Beat the Dark – game brief (v1)
 
-Working title **Lightlock** (k potvrzení, see LOG). Repository name stays `knot-grid`. The rule family was called "Torchlight" in the design phase; that name is never used in the game (existing game series).
+Working title **Beat the Dark** (k potvrzení, see LOG). Repository name stays `knot-grid`. The rule family was called "Torchlight" in the design phase; that name is never used in the game (existing game series).
 
 ## Rule
 Each board is a temple floor of n×n tiles split into n zones. Torches on the edge shine straight in.

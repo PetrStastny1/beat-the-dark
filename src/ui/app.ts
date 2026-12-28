@@ -207,7 +207,7 @@ export function startApp({ root, platform, save, audio, now }: AppDeps) {
       </header>
       <section class="home-hero">
         <div class="logo">
-          <h1>${t('title')}</h1>
+          ${logoTitle()}
           <p>${t('tagline')}</p>
         </div>
         <div class="door-art" aria-hidden="true">
@@ -217,7 +217,7 @@ export function startApp({ root, platform, save, audio, now }: AppDeps) {
         </div>
       </section>
       <nav class="home-actions">
-        <div class="logo logo-desk" aria-hidden="true"><h1>${t('title')}</h1><p>${t('tagline')}</p></div>
+        <div class="logo logo-desk" aria-hidden="true">${logoTitle()}<p>${t('tagline')}</p></div>
         <button class="play-medal" data-act="continue">
           <span class="pm-face">${icon('play', 'ic pm-ico')}<strong>${next ? t('continue') : t('chambers')}</strong></span>
           ${next ? `<small>${esc(chamberName(CHAMBERS[next.chamber].id))} ${next.level + 1}/${levelCount(next.chamber)}</small>` : ''}
@@ -1331,6 +1331,13 @@ export function startApp({ root, platform, save, audio, now }: AppDeps) {
   // A new player lands straight in the first level; everyone else on the home screen.
   if (!data().onboarded) startLevel({ chamber: 0, level: 0 });
   else showHome();
+}
+
+/** The name in two lines: the last word carries the weight. */
+function logoTitle(): string {
+  const words = t('title').split(' ');
+  const last = words.pop();
+  return `<h1 aria-label="${t('title')}"><span>${words.join(' ')}</span><b>${last}</b></h1>`;
 }
 
 /** "December 28" for a UTC date key. */

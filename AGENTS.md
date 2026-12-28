@@ -1,4 +1,4 @@
-# Lightlock (repo knot-grid)
+# Beat the Dark (repo beat-the-dark, formerly Lightlock and knot-grid; the local folder is still knot-grid)
 
 Use the user's development rules. Standalone TypeScript + Vite HTML5 logic game for CrazyGames, no backend, accounts or database. Rules and content: docs/game/BRIEF.md. Plan and acceptance criteria: docs/plan/PLAN.md, state: docs/plan/STATUS.md, decisions: docs/decisions/LOG.md.
 

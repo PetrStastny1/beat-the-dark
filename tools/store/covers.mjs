@@ -20,7 +20,7 @@ for (const [name, L] of Object.entries(LAYOUTS)) {
   await page.waitForTimeout(1200);
   const raw = `${out}/.${name}@2x.png`;
   await page.screenshot({ path: raw, animations: 'disabled' });
-  const file = `${out}/lightlock-${name}-${L.width}x${L.height}`;
+  const file = `${out}/beat-the-dark-${name}-${L.width}x${L.height}`;
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', raw, '-vf', `scale=${L.width}:${L.height}:flags=lanczos`, `${file}.png`]);
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', `${file}.png`, '-q:v', '2', `${file}.jpg`]);
   rmSync(raw);

@@ -10,8 +10,8 @@ import { COVER_LEVEL, COVER_OPEN_SEAL, levels, openLevel, placeSeals } from './s
 const [base = 'http://127.0.0.1:4455/', covers = 'submission/covers', out = 'submission/video'] = process.argv.slice(2);
 const FORMATS = {
   // Device pixels match the output; CSS viewport is smaller so the board reads at video size.
-  landscape: { viewport: { width: 1280, height: 720 }, scale: 1.5, size: [1920, 1080], cover: 'lightlock-landscape-1920x1080.png' },
-  portrait: { viewport: { width: 540, height: 810 }, scale: 2, size: [1080, 1620], cover: 'lightlock-portrait-800x1200.png' },
+  landscape: { viewport: { width: 1280, height: 720 }, scale: 1.5, size: [1920, 1080], cover: 'beat-the-dark-landscape-1920x1080.png' },
+  portrait: { viewport: { width: 540, height: 810 }, scale: 2, size: [1080, 1620], cover: 'beat-the-dark-portrait-800x1200.png' },
 };
 const FPS = 30;
 /** Mean luma (0-255) under which a frame counts as a black transition. */
@@ -148,7 +148,7 @@ for (const format of Object.keys(FORMATS)) {
   const list = `${tmp}/all.txt`;
   writeFileSync(list, clips.map((c) => `file '${c.split('/').pop()}'`).join('\n'));
   const [w, h] = FORMATS[format].size;
-  const file = `${out}/lightlock-gameplay-${format}-${w}x${h}.mp4`;
+  const file = `${out}/beat-the-dark-gameplay-${format}-${w}x${h}.mp4`;
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', list, '-c:v', 'libx264', '-preset', 'slow', '-crf', '19',
     '-pix_fmt', 'yuv420p', '-r', String(FPS), '-movflags', '+faststart', '-an', '-t', '20', file]);
   console.log(file);

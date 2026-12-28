@@ -1,4 +1,4 @@
-# Lightlock — Coolmath Games submission (public form, no sign-in)
+# Beat the Dark — Coolmath Games submission (public form, no sign-in)
 
 **Not submitted yet.** Needs Petr's yes to this exact submission.
 
@@ -9,14 +9,14 @@ Page: https://www.coolmathgames.com/submit-a-game (Google Form). They buy a non-
 | Your name | Petr Stastny |
 | Studio or developer name | (left empty) |
 | Email | Petr_Stastny@seznam.cz |
-| Game title | Lightlock (name to be confirmed) |
-| URL | https://petrstastny1.github.io/lightlock/coolmath/ |
+| Game title | Beat the Dark |
+| URL | https://petrstastny1.github.io/beat-the-dark/coolmath/ |
 | Engine | None |
 | Works on mobile web | Yes |
 
 **How to play**
 
-Lightlock is a logic puzzle about light. The board is a mosaic of colors and torches shine across it. Put one stone on each color. Stones block the light and never touch, not even at the corners, and no empty tile may stay dark.
+Beat the Dark is a logic puzzle about light. The board is a mosaic of colors and torches shine across it. Put one stone on each color. Stones block the light and never touch, not even at the corners, and no empty tile may stay dark.
 
 Five tiny lessons teach it in about a minute, one idea at a time. The game crosses out tiles where a stone cannot go, and a hint always says why, so players learn to reason instead of guessing. Every level has exactly one solution and never needs a guess.
 

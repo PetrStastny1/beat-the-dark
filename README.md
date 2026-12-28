@@ -1,6 +1,6 @@
-# Lightlock
+# Beat the Dark
 
-Logic puzzle in a dark temple: place one seal in every zone so that the torchlight reaches every tile. Built for CrazyGames (HTML5, TypeScript + Vite, no backend).
+Logic puzzle in a dark temple: put one stone on each color so that the torchlight reaches every other tile. Built for CrazyGames (HTML5, TypeScript + Vite, no backend).
 
 ## Run
 

@@ -1,4 +1,4 @@
-# Stav – Lightlock / knot-grid (28. 12. 2026)
+# Stav – Beat the Dark (dřív Lightlock / knot-grid), 28. 12. 2026
 
 ## Nový úvod a pomoc ve hře (28. 12. 2026, větev `feat/clear-intro`)
 - Pět kreslených lekcí, kameny a barvy, automatické křížky, nápověda s důvodem, obrázková pravidla, klidnější deska, výhra na dva sloupce v rámu 800×450 (dřív tlačítko Další mizelo pod okrajem). Popis: docs/game/BRIEF.md, důvody: LOG.
@@ -6,7 +6,8 @@
 - Obálky a video pro CrazyGames jsou ze staré podoby (medailony); před odesláním je znovu natočit (`tools/store/`).
 - Nezávislý kritik (nováček, build pro Coolmath): NEODESÍLAT, ~15 % (po opravách odhad 25–30 %). Všechny jeho nálezy opravené: Křížek kreslí křížek, hlásí zapnutí a v první síni není; čáry mezi políčky; panel pravidel se vejde; kámen jde i přetáhnout; „New rule“ v lekci 2; dvojklik; „Tap it to take it away“; nápověda zdarma po 2 minutách bez mincí; zhasnutý plamen; datum slovy; jednodušší názvy; živější barvy. Před odesláním ještě NOVÝ kritik.
 - Kontroly: lint, typecheck, 55 unit, 63 e2e + 3 přeskočené.
-- Čeká na Petra: název (na itch.io je světelná logická hra LightLock od v0id2), test s 2–3 novými lidmi, pak ano k odeslání.
+- Název: **Beat the Dark** (Petr vybral 28. 12. 2026; na itch.io je světelná logická hra LightLock od v0id2). Přejmenovaná hra, texty, repozitář i odkaz.
+- Čeká na Petra: test s 2–3 novými lidmi, pak ano k odeslání.
 
 ## Opravy po druhém názoru Codexu (18. 12. 2026)
 - Větev `fix/codex-review` z `origin/main` (fbe5b12), pushnutá, nesloučená. Nálezy: /home/claude/research/codex-review-2026-12-18.md (Lightlock + Cross-repo).
